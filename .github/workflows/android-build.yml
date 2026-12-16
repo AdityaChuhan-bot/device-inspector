@@ -1,91 +1,84 @@
-name: Android CI & Automatic GitHub Release
+name: Android CI & Automatic APK Release
 
 on:
   push:
-    branches: [ "main", "master", "develop" ]
-    tags:
-      - 'v*'
+    branches:
+      - main
   pull_request:
-    branches: [ "main", "master" ]
+    branches:
+      - main
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: android-build-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
-    name: Build & Release Device Inspector APK
+    name: Build Android APK
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
 
-      - name: Setup Gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
 
-      - name: Create local.properties
-        run: |
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Decode debug keystore if present
+      - name: Locate and prepare APK
+        id: apk
+        shell: bash
         run: |
-          if [ -f "debug.keystore.base64" ]; then
-            base64 -d debug.keystore.base64 > debug.keystore || echo "Keystore decoded or fallback"
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "No release APK was produced."
+            exit 1
           fi
+          mkdir -p release
+          cp "$APK" "release/DeviceInspector-${GITHUB_SHA:0:7}.apk"
+          echo "path=release/DeviceInspector-${GITHUB_SHA:0:7}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Build Debug & Release APKs
-        run: |
-          ./gradlew assembleDebug assembleRelease --stacktrace || gradle assembleDebug assembleRelease --stacktrace
-
-      - name: Organize & Rename APK Outputs
-        run: |
-          mkdir -p release-apks
-          VERSION_NAME="1.0.0"
-          
-          # Find generated APKs and copy with standardized naming
-          if find app/build/outputs/apk/release -name "*.apk" | grep -q .; then
-            cp app/build/outputs/apk/release/*.apk release-apks/DeviceInspector-v${VERSION_NAME}.apk
-          elif find app/build/outputs/apk/debug -name "*.apk" | grep -q .; then
-            cp app/build/outputs/apk/debug/*.apk release-apks/DeviceInspector-v${VERSION_NAME}.apk
-          fi
-          
-          if find app/build/outputs/apk/debug -name "*.apk" | grep -q .; then
-            cp app/build/outputs/apk/debug/*.apk release-apks/DeviceInspector-v${VERSION_NAME}-debug.apk
-          fi
-
-      - name: Upload APKs as Workflow Artifacts
+      - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DeviceInspector-v1.0.0-APKs
-          path: release-apks/*.apk
+          name: Device-Inspector-APK-${{ github.run_number }}
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create / Update GitHub Release
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          name: Device Inspector v1.0.0
-          tag_name: ${{ github.ref_name }}
+          tag_name: build-${{ github.run_number }}
+          name: Device Inspector — Build #${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Automated Android APK build from commit `${{ github.sha }}`.
+
+            Download the APK below and install it on your Android device.
           draft: false
           prerelease: false
-          files: release-apks/*.apk
+          files: ${{ steps.apk.outputs.path }}
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
