@@ -1,0 +1,321 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.device.CameraLensInfo
+import com.example.device.CpuInfo
+import com.example.device.ExtendedDisplayInfo
+import com.example.device.GpuInfo
+import com.example.device.OsDetails
+import com.example.device.RamInfo
+import com.example.device.StorageInfo
+import com.example.device.formatBytes
+import com.example.ui.components.ExpandableHardwareSection
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SpecRow
+import com.example.ui.theme.InspectorTheme
+import java.util.Locale
+
+@Composable
+fun HardwareScreen(
+    cpuInfo: CpuInfo,
+    ramInfo: RamInfo,
+    gpuInfo: GpuInfo,
+    displayInfo: ExtendedDisplayInfo,
+    storageInfo: StorageInfo,
+    cameraModules: List<CameraLensInfo>,
+    osDetails: OsDetails,
+    hapticsEnabled: Boolean
+) {
+    val colors = InspectorTheme.colors
+
+    var cpuExpanded by rememberSaveable { mutableStateOf(true) }
+    var ramExpanded by rememberSaveable { mutableStateOf(true) }
+    var gpuExpanded by rememberSaveable { mutableStateOf(false) }
+    var displayExpanded by rememberSaveable { mutableStateOf(false) }
+    var storageExpanded by rememberSaveable { mutableStateOf(false) }
+    var cameraExpanded by rememberSaveable { mutableStateOf(false) }
+    var osExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("hardware_screen"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            SectionHeader(
+                title = "Hardware Explorer",
+                subtitle = "Tap any value row to copy technical specifications"
+            )
+        }
+
+        // 1. Processor
+        item {
+            ExpandableHardwareSection(
+                title = "Processor (SoC)",
+                summaryValue = "${cpuInfo.model} · ${cpuInfo.onlineCoreCount}/${cpuInfo.coreCount} Cores",
+                badge = "${(cpuInfo.currentLoad * 100).toInt()}%",
+                expanded = cpuExpanded,
+                onToggle = { cpuExpanded = !cpuExpanded },
+                testTag = "hw_section_cpu"
+            ) {
+                SpecRow("SoC Model", cpuInfo.model, hapticsEnabled = hapticsEnabled)
+                SpecRow("SoC Manufacturer", cpuInfo.socManufacturer, hapticsEnabled = hapticsEnabled)
+                SpecRow("Architecture", cpuInfo.architecture, hapticsEnabled = hapticsEnabled)
+                SpecRow("64-bit Instruction Set", if (cpuInfo.is64Bit) "Supported (64-bit)" else "32-bit", hapticsEnabled = hapticsEnabled)
+                SpecRow("Supported ABIs", cpuInfo.supportedAbis.joinToString(", ").ifBlank { "Unavailable" }, hapticsEnabled = hapticsEnabled)
+                SpecRow("Cores (Online / Total)", "${cpuInfo.onlineCoreCount} / ${cpuInfo.coreCount}", hapticsEnabled = hapticsEnabled)
+                SpecRow(
+                    "Clock Range",
+                    if (cpuInfo.maxFrequencyMhz > 0L) "${cpuInfo.minFrequencyMhz} – ${cpuInfo.maxFrequencyMhz} MHz" else "Restricted by kernel",
+                    isUnavailable = cpuInfo.maxFrequencyMhz == 0L,
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow("CPU Governor", cpuInfo.governor, isUnavailable = cpuInfo.governor == "Unavailable", hapticsEnabled = hapticsEnabled)
+                SpecRow("CPU Thermal (sysfs)", cpuInfo.temperatureDisplay, isUnavailable = cpuInfo.temperatureCelsius == null, hapticsEnabled = hapticsEnabled)
+                SpecRow("OS Thermal State", cpuInfo.thermalStatus, hapticsEnabled = hapticsEnabled)
+                cpuInfo.coreFrequencies.forEachIndexed { idx, freq ->
+                    SpecRow(
+                        label = "Core #$idx",
+                        value = freq,
+                        isUnavailable = freq.contains("Restricted", true),
+                        hapticsEnabled = hapticsEnabled,
+                        showDivider = idx < cpuInfo.coreFrequencies.lastIndex
+                    )
+                }
+            }
+        }
+
+        // 2. Memory
+        item {
+            ExpandableHardwareSection(
+                title = "Memory (RAM)",
+                summaryValue = "${formatBytes(ramInfo.usedBytes)} used of ${formatBytes(ramInfo.totalBytes)}",
+                expanded = ramExpanded,
+                onToggle = { ramExpanded = !ramExpanded },
+                testTag = "hw_section_ram"
+            ) {
+                SpecRow("Total Physical RAM", formatBytes(ramInfo.totalBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow("Used Memory", formatBytes(ramInfo.usedBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow("Available Memory", formatBytes(ramInfo.freeBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow("Low Memory Threshold", formatBytes(ramInfo.thresholdBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow("Low RAM Device Flag", if (ramInfo.isLowRamDevice) "Yes" else "No", hapticsEnabled = hapticsEnabled)
+                SpecRow("App Memory Class", "${ramInfo.memoryClassMb} MB (Large: ${ramInfo.largeMemoryClassMb} MB)", hapticsEnabled = hapticsEnabled)
+                SpecRow("JVM Heap Used / Max", "${formatBytes(ramInfo.appHeapUsedBytes)} / ${formatBytes(ramInfo.appHeapMaxBytes)}", hapticsEnabled = hapticsEnabled)
+                SpecRow("Native Heap Allocated", formatBytes(ramInfo.nativeHeapAllocatedBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow(
+                    "Kernel Page Cache",
+                    if (ramInfo.cachedKernelBytes > 0L) formatBytes(ramInfo.cachedKernelBytes) else "Restricted by OS",
+                    isUnavailable = ramInfo.cachedKernelBytes <= 0L,
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow(
+                    "Swap Total / Free",
+                    if (ramInfo.swapTotalBytes > 0L) "${formatBytes(ramInfo.swapTotalBytes)} / ${formatBytes(ramInfo.swapFreeBytes)}" else "None / Restricted",
+                    isUnavailable = ramInfo.swapTotalBytes <= 0L,
+                    hapticsEnabled = hapticsEnabled,
+                    showDivider = false
+                )
+            }
+        }
+
+        // 3. Graphics (GPU)
+        item {
+            ExpandableHardwareSection(
+                title = "Graphics (GPU)",
+                summaryValue = if (gpuInfo.isAvailable) gpuInfo.renderer else gpuInfo.glEsVersion,
+                expanded = gpuExpanded,
+                onToggle = { gpuExpanded = !gpuExpanded },
+                testTag = "hw_section_gpu"
+            ) {
+                SpecRow("GL Renderer", gpuInfo.renderer, isUnavailable = !gpuInfo.isAvailable, hapticsEnabled = hapticsEnabled)
+                SpecRow("GL Vendor", gpuInfo.vendor, isUnavailable = !gpuInfo.isAvailable, hapticsEnabled = hapticsEnabled)
+                SpecRow("GL Driver Version", gpuInfo.version, isUnavailable = !gpuInfo.isAvailable, hapticsEnabled = hapticsEnabled)
+                SpecRow("System OpenGL ES", gpuInfo.glEsVersion, hapticsEnabled = hapticsEnabled)
+                SpecRow(
+                    "Extensions Count",
+                    gpuInfo.extensionCount?.toString() ?: "Unavailable",
+                    isUnavailable = gpuInfo.extensionCount == null,
+                    hapticsEnabled = hapticsEnabled,
+                    showDivider = false
+                )
+            }
+        }
+
+        // 4. Display & HDR
+        item {
+            ExpandableHardwareSection(
+                title = "Display & HDR",
+                summaryValue = "${displayInfo.resolution} · ${displayInfo.refreshRateHz.toInt()} Hz · ${displayInfo.densityDpi} dpi",
+                expanded = displayExpanded,
+                onToggle = { displayExpanded = !displayExpanded },
+                testTag = "hw_section_display"
+            ) {
+                SpecRow("Resolution", displayInfo.resolution, hapticsEnabled = hapticsEnabled)
+                SpecRow("Density DPI", "${displayInfo.densityDpi} dpi", hapticsEnabled = hapticsEnabled)
+                SpecRow(
+                    "Exact X / Y PPI",
+                    if (displayInfo.xdpi != null && displayInfo.ydpi != null) {
+                        String.format(Locale.getDefault(), "%.1f × %.1f ppi", displayInfo.xdpi, displayInfo.ydpi)
+                    } else "Unavailable",
+                    isUnavailable = displayInfo.xdpi == null,
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow(
+                    "Estimated Diagonal",
+                    displayInfo.diagonalInches?.let { String.format(Locale.getDefault(), "%.2f in", it) } ?: "Unavailable",
+                    isUnavailable = displayInfo.diagonalInches == null,
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow("Active Refresh Rate", String.format(Locale.getDefault(), "%.1f Hz", displayInfo.refreshRateHz), hapticsEnabled = hapticsEnabled)
+                SpecRow(
+                    "Supported Refresh Modes",
+                    displayInfo.supportedRefreshRatesHz.joinToString(", ") { "${it.toInt()} Hz" }.ifBlank { "Unavailable" },
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow(
+                    "HDR Capabilities",
+                    if (displayInfo.hdrTypes.isNotEmpty()) displayInfo.hdrTypes.joinToString(", ") else "None reported",
+                    isUnavailable = displayInfo.hdrTypes.isEmpty(),
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow(
+                    "HDR Luminance Bounds",
+                    if (displayInfo.maxLuminanceNits != null && displayInfo.minLuminanceNits != null) {
+                        String.format(Locale.getDefault(), "%.2f – %.0f nits", displayInfo.minLuminanceNits, displayInfo.maxLuminanceNits)
+                    } else "Unavailable",
+                    isUnavailable = displayInfo.maxLuminanceNits == null,
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow(
+                    "Wide Color Gamut",
+                    when (displayInfo.isWideColorGamut) {
+                        true -> "Supported"
+                        false -> "Standard sRGB"
+                        null -> "Unavailable"
+                    },
+                    isUnavailable = displayInfo.isWideColorGamut == null,
+                    hapticsEnabled = hapticsEnabled,
+                    showDivider = false
+                )
+            }
+        }
+
+        // 5. Storage Partitions
+        item {
+            ExpandableHardwareSection(
+                title = "Storage Architecture",
+                summaryValue = "${formatBytes(storageInfo.freeBytes)} free of ${formatBytes(storageInfo.totalBytes)}",
+                expanded = storageExpanded,
+                onToggle = { storageExpanded = !storageExpanded },
+                testTag = "hw_section_storage"
+            ) {
+                SpecRow("Internal Data Total", formatBytes(storageInfo.totalBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow("Internal Data Used", formatBytes(storageInfo.usedBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow("Internal Data Free", formatBytes(storageInfo.freeBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow("Hardware Physical Volume", formatBytes(storageInfo.hardwareTotalBytes), hapticsEnabled = hapticsEnabled)
+                SpecRow(
+                    "System Partition",
+                    if (storageInfo.systemTotalBytes > 0L) formatBytes(storageInfo.systemTotalBytes) else "Unavailable",
+                    isUnavailable = storageInfo.systemTotalBytes <= 0L,
+                    hapticsEnabled = hapticsEnabled
+                )
+                SpecRow("Block Size", "${storageInfo.blockSizeBytes} bytes", hapticsEnabled = hapticsEnabled)
+                SpecRow("External Media State", storageInfo.externalStorageState, hapticsEnabled = hapticsEnabled, showDivider = storageInfo.volumes.isNotEmpty())
+
+                storageInfo.volumes.forEachIndexed { idx, vol ->
+                    SpecRow(
+                        label = vol.description,
+                        value = "${vol.state} · ${if (vol.totalBytes > 0L) formatBytes(vol.totalBytes) else "Size N/A"}",
+                        tag = if (vol.isRemovable) "Removable" else "Internal",
+                        hapticsEnabled = hapticsEnabled,
+                        showDivider = idx < storageInfo.volumes.lastIndex
+                    )
+                }
+            }
+        }
+
+        // 6. Camera Subsystems (CameraCharacteristics without needing CAMERA permission)
+        item {
+            ExpandableHardwareSection(
+                title = "Camera Subsystems",
+                summaryValue = if (cameraModules.isEmpty()) "No modules reported" else "${cameraModules.size} Camera2 modules detected",
+                expanded = cameraExpanded,
+                onToggle = { cameraExpanded = !cameraExpanded },
+                testTag = "hw_section_camera"
+            ) {
+                if (cameraModules.isEmpty()) {
+                    Text(
+                        text = "No Camera2 characteristics available on this device/environment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted
+                    )
+                } else {
+                    cameraModules.forEachIndexed { idx, cam ->
+                        if (idx > 0) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                        Text(
+                            text = "${cam.facing.uppercase(Locale.getDefault())} (ID ${cam.id})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        SpecRow("Resolution", "${cam.megapixels} (${cam.pixelArray})", hapticsEnabled = hapticsEnabled)
+                        SpecRow("Physical Sensor", cam.physicalSizeMm, isUnavailable = cam.physicalSizeMm == "Unavailable", hapticsEnabled = hapticsEnabled)
+                        SpecRow("Aperture / Focal", "${cam.apertures} · ${cam.focalLengthsMm}", hapticsEnabled = hapticsEnabled)
+                        SpecRow("Hardware Level", cam.hardwareLevel, hapticsEnabled = hapticsEnabled)
+                        SpecRow("Flash Hardware", if (cam.hasFlash) "Present" else "None", hapticsEnabled = hapticsEnabled)
+                        SpecRow(
+                            label = "Capabilities",
+                            value = cam.capabilities.joinToString(", ").ifBlank { "Basic" },
+                            hapticsEnabled = hapticsEnabled,
+                            showDivider = idx < cameraModules.lastIndex
+                        )
+                    }
+                }
+            }
+        }
+
+        // 7. OS & Build Details
+        item {
+            ExpandableHardwareSection(
+                title = "Operating System & Kernel",
+                summaryValue = "${osDetails.androidVersion} (${osDetails.codeName}) · API ${osDetails.sdkInt}",
+                expanded = osExpanded,
+                onToggle = { osExpanded = !osExpanded },
+                testTag = "hw_section_os"
+            ) {
+                SpecRow("Android Version", "${osDetails.androidVersion} (${osDetails.codeName})", hapticsEnabled = hapticsEnabled)
+                SpecRow("API Level", "SDK ${osDetails.sdkInt}", hapticsEnabled = hapticsEnabled)
+                SpecRow("Security Patch", osDetails.securityPatch, hapticsEnabled = hapticsEnabled)
+                SpecRow("Build ID", osDetails.buildId, hapticsEnabled = hapticsEnabled)
+                SpecRow("Bootloader", osDetails.bootloader, isUnavailable = osDetails.bootloader == "Unavailable", hapticsEnabled = hapticsEnabled)
+                SpecRow("Baseband / Radio", osDetails.radioVersion, isUnavailable = osDetails.radioVersion == "Unavailable", hapticsEnabled = hapticsEnabled)
+                SpecRow("Kernel Version", osDetails.kernelVersion, hapticsEnabled = hapticsEnabled)
+                SpecRow("Runtime VM", osDetails.javaVmVersion, hapticsEnabled = hapticsEnabled)
+                SpecRow("Board / Product", osDetails.productBoard, hapticsEnabled = hapticsEnabled)
+                SpecRow("Fingerprint", osDetails.fingerprint, hapticsEnabled = hapticsEnabled, showDivider = false)
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+}

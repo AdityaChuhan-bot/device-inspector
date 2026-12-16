@@ -2,18 +2,38 @@ package com.example.device
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.system.measureTimeMillis
 
 enum class BenchmarkStatus {
-    IDLE, RUNNING, COMPLETED
+    IDLE, RUNNING, COMPLETED, ERROR
 }
+
+data class BenchmarkRunRecord(
+    val id: Long,
+    val timestampLabel: String,
+    val overallScore: Int,
+    val cpuScore: Int,
+    val ramScore: Int,
+    val storageScore: Int,
+    val cpuSpeedKops: Double,
+    val ramSpeedMbs: Double,
+    val storageSpeedMbs: Double,
+    val durationMs: Long
+)
 
 data class BenchmarkState(
     val status: BenchmarkStatus = BenchmarkStatus.IDLE,
@@ -27,7 +47,8 @@ data class BenchmarkState(
     val ramSpeedMbs: Double = 0.0,
     val storageSpeedMbs: Double = 0.0,
     val overallScore: Int = 0,
-    val overallTier: String = "N/A"
+    val errorMessage: String? = null,
+    val history: List<BenchmarkRunRecord> = emptyList()
 )
 
 class BenchmarkManager(private val context: Context) {
@@ -36,211 +57,199 @@ class BenchmarkManager(private val context: Context) {
     val state = _state.asStateFlow()
 
     fun reset() {
-        _state.value = BenchmarkState()
+        val currentHistory = _state.value.history
+        _state.value = BenchmarkState(history = currentHistory)
     }
 
     suspend fun runBenchmark() {
         if (_state.value.status == BenchmarkStatus.RUNNING) return
 
+        val existingHistory = _state.value.history
+        val totalStartMs = System.currentTimeMillis()
         _state.value = BenchmarkState(
             status = BenchmarkStatus.RUNNING,
-            progress = 0.02f,
-            currentTestName = "Initializing Suite...",
-            logs = listOf("▶ Starting Device Inspector Benchmark Suite v1.1", "🔧 Initializing hardware threads and disk scopes...")
+            progress = 0.04f,
+            currentTestName = "Initializing compute workers",
+            logs = listOf(
+                "INIT  Preparing multi-thread SHA-256 & FPU compute suite",
+                "INFO  Target workers: ${Runtime.getRuntime().availableProcessors().coerceIn(2, 8)}"
+            ),
+            history = existingHistory
         )
-        delay(1000)
+        delay(350)
 
-        // 1. CPU Benchmark: Calculate prime numbers and cryptographic hashes
-        addLog("⚙️ Commencing CPU Multicore Execution Test...")
-        updateProgress(0.1f, "Testing Core Computations...")
-        
-        var cpuOps = 0.0
-        val cpuTime = measureTimeMillis {
-            cpuOps = runCpuStressTest()
+        try {
+            // 1. Multi-thread CPU Benchmark
+            addLog("STEP  Running CPU integer/crypto & FPU pass...")
+            updateProgress(0.14f, "CPU Compute & Cryptography")
+
+            var cpuOps = 0.0
+            val cpuTime = measureTimeMillis {
+                cpuOps = runCpuStressTest()
+            }.coerceAtLeast(1L)
+
+            val cpuOpsPerSec = cpuOps / (cpuTime / 1000.0)
+            val rawCpuScore = (cpuOpsPerSec / 14.0).toInt().coerceIn(50, 99999)
+            addLog(String.format(Locale.getDefault(), "DONE  CPU: %d ms | %.1f kOps/s | Index %d", cpuTime, cpuOpsPerSec / 1000.0, rawCpuScore))
+
+            _state.value = _state.value.copy(
+                cpuScore = rawCpuScore,
+                cpuSpeedOps = cpuOpsPerSec,
+                progress = 0.42f
+            )
+            delay(250)
+
+            // 2. RAM Bandwidth Benchmark
+            addLog("STEP  Running 8 MB memory buffer copy & XOR scan...")
+            updateProgress(0.48f, "Memory Copy Bandwidth")
+
+            var ramSpeed = 0.0
+            val ramTime = measureTimeMillis {
+                ramSpeed = runRamReadWriteTest()
+            }.coerceAtLeast(1L)
+
+            val rawRamScore = (ramSpeed * 0.85).toInt().coerceIn(50, 99999)
+            addLog(String.format(Locale.getDefault(), "DONE  RAM: %d ms | %.1f MB/s | Index %d", ramTime, ramSpeed, rawRamScore))
+
+            _state.value = _state.value.copy(
+                ramScore = rawRamScore,
+                ramSpeedMbs = ramSpeed,
+                progress = 0.72f
+            )
+            delay(250)
+
+            // 3. Local Cache Storage Sequential I/O Benchmark
+            addLog("STEP  Running 5 MB sequential cache write/read I/O...")
+            updateProgress(0.78f, "Sequential Storage I/O")
+
+            var storageSpeed = 0.0
+            val storageTime = measureTimeMillis {
+                storageSpeed = runStorageReadWriteTest()
+            }.coerceAtLeast(1L)
+
+            val rawStorageScore = (storageSpeed * 8.0).toInt().coerceIn(50, 99999)
+            addLog(String.format(Locale.getDefault(), "DONE  I/O: %d ms | %.1f MB/s | Index %d", storageTime, storageSpeed, rawStorageScore))
+
+            updateProgress(0.96f, "Finalizing benchmark indices")
+            delay(200)
+
+            val finalOverall = ((rawCpuScore * 0.5) + (rawRamScore * 0.3) + (rawStorageScore * 0.2)).toInt()
+            val totalDurationMs = System.currentTimeMillis() - totalStartMs
+            val timeLabel = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+
+            val record = BenchmarkRunRecord(
+                id = System.currentTimeMillis(),
+                timestampLabel = timeLabel,
+                overallScore = finalOverall,
+                cpuScore = rawCpuScore,
+                ramScore = rawRamScore,
+                storageScore = rawStorageScore,
+                cpuSpeedKops = cpuOpsPerSec / 1000.0,
+                ramSpeedMbs = ramSpeed,
+                storageSpeedMbs = storageSpeed,
+                durationMs = totalDurationMs
+            )
+
+            addLog("PASS  Composite Index: $finalOverall (${totalDurationMs} ms total)")
+
+            _state.value = _state.value.copy(
+                status = BenchmarkStatus.COMPLETED,
+                progress = 1.0f,
+                currentTestName = "Suite Complete",
+                overallScore = finalOverall,
+                history = (listOf(record) + existingHistory).take(12)
+            )
+        } catch (e: Exception) {
+            addLog("ERR   Benchmark interrupted: ${e.message ?: "Unknown I/O error"}")
+            _state.value = _state.value.copy(
+                status = BenchmarkStatus.ERROR,
+                currentTestName = "Benchmark Failed",
+                errorMessage = e.message ?: "Execution failed"
+            )
         }
-        
-        val rawCpuScore = ((cpuOps / (cpuTime / 1000.0)) / 12.0).toInt().coerceIn(100, 9999)
-        addLog(String.format("✓ CPU stress completed in %d ms", cpuTime))
-        addLog(String.format("⚡ Performance rating: %.1f kOps/sec", cpuOps / 1000.0))
-        addLog("🌟 CPU Compute Score: $rawCpuScore")
-        
-        _state.value = _state.value.copy(
-            cpuScore = rawCpuScore,
-            cpuSpeedOps = cpuOps / (cpuTime / 1000.0),
-            progress = 0.4f
-        )
-        delay(800)
-
-        // 2. RAM Benchmark: Large buffer memory allocation and copying cycles
-        addLog("⚡ Commencing RAM Read/Write Performance Test...")
-        updateProgress(0.45f, "Allocating memory buffers...")
-        
-        var ramSpeed = 0.0
-        val ramTime = measureTimeMillis {
-            ramSpeed = runRamReadWriteTest() // Returns MB/s
-        }
-        
-        val rawRamScore = (ramSpeed * 0.85).toInt().coerceIn(100, 9999)
-        addLog(String.format("✓ RAM Bandwidth stress completed in %d ms", ramTime))
-        addLog(String.format("⚡ Memory bandwidth rate: %.1f MB/s", ramSpeed))
-        addLog("🌟 RAM Transfer Score: $rawRamScore")
-        
-        _state.value = _state.value.copy(
-            ramScore = rawRamScore,
-            ramSpeedMbs = ramSpeed,
-            progress = 0.7f
-        )
-        delay(800)
-
-        // 3. Storage Benchmark: Create local cache files, write & read buffers
-        addLog("💾 Commencing Disk Read/Write Bandwidth Test...")
-        updateProgress(0.75f, "Writing temporary disk cache...")
-        
-        var storageSpeed = 0.0
-        val storageTime = measureTimeMillis {
-            storageSpeed = runStorageReadWriteTest() // Returns MB/s
-        }
-        
-        val rawStorageScore = (storageSpeed * 12.0).toInt().coerceIn(100, 9999)
-        addLog(String.format("✓ Disk operation finished in %d ms", storageTime))
-        addLog(String.format("⚡ Disk sequential rate: %.1f MB/s", storageSpeed))
-        addLog("🌟 Storage I/O Score: $rawStorageScore")
-        
-        _state.value = _state.value.copy(
-            storageScore = rawStorageScore,
-            storageSpeedMbs = storageSpeed,
-            progress = 0.95f
-        )
-        delay(800)
-
-        // Wrap up score computation
-        updateProgress(0.98f, "Calculating final indices...")
-        delay(700)
-
-        val finalOverallScore = ((rawCpuScore * 0.5) + (rawRamScore * 0.3) + (rawStorageScore * 0.2)).toInt()
-        val tier = when (finalOverallScore) {
-            in 2500..99999 -> "S-Tier (Enterprise Powerhouse)"
-            in 1800..2499 -> "A-Tier (High-End Pro)"
-            in 1100..1799 -> "B-Tier (Fluent Mid-Range)"
-            else -> "C-Tier (Standard Device)"
-        }
-
-        addLog("🌟 --- BENCHMARK COMPLETE --- 🌟")
-        addLog("🏆 Final Score: $finalOverallScore")
-        addLog("🎖️ Performance Category: $tier")
-
-        _state.value = _state.value.copy(
-            status = BenchmarkStatus.COMPLETED,
-            progress = 1.0f,
-            currentTestName = "Benchmark Suite Completed!",
-            overallScore = finalOverallScore,
-            overallTier = tier
-        )
     }
 
     private fun addLog(message: String) {
-        val updatedLogs = _state.value.logs + message
-        _state.value = _state.value.copy(logs = updatedLogs)
+        _state.value = _state.value.copy(logs = _state.value.logs + message)
     }
 
     private fun updateProgress(progress: Float, currentTestName: String) {
-        _state.value = _state.value.copy(
-            progress = progress,
-            currentTestName = currentTestName
-        )
+        _state.value = _state.value.copy(progress = progress, currentTestName = currentTestName)
     }
 
-    // Mathematical calculations (multithreaded execution context)
     private suspend fun runCpuStressTest(): Double = withContext(Dispatchers.Default) {
-        var opsCount = 0.0
-        val digest = MessageDigest.getInstance("SHA-256")
-        
-        // Let's execute mathematical loops and hash generations across 4 coroutines to stress core pipeline
-        val jobs = List(4) {
-            withContext(Dispatchers.Default) {
+        val workers = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+        val jobs = List(workers) { workerIndex ->
+            async {
+                val digest = MessageDigest.getInstance("SHA-256")
                 var localOps = 0
-                val text = "HardwareSpecPerformanceTestingSuiteForAndroidSystems"
-                
-                // stress computation
-                for (i in 0..120000) {
-                    val hashed = digest.digest((text + i + localOps).toByteArray())
-                    // Perform quick floating ops to test floating calculations
-                    val mathResult = Math.sin(i.toDouble()) * Math.cos(hashed[0].toDouble())
-                    if (mathResult != 0.0) {
+                val seed = "DeviceInspectorComputePass-$workerIndex-"
+                for (i in 0 until 85_000) {
+                    val hashed = digest.digest((seed + i).toByteArray())
+                    val fpu = sin(i.toDouble()) * cos(hashed[0].toDouble())
+                    if (fpu != 999.0) {
                         localOps++
                     }
                 }
                 localOps.toDouble()
             }
         }
-        
-        opsCount = jobs.sum()
-        opsCount
+        jobs.awaitAll().sum()
     }
 
-    // Allocate, populate, read memory chunks
     private suspend fun runRamReadWriteTest(): Double = withContext(Dispatchers.Default) {
-        // Allocate a 8MB buffer
         val sizeBytes = 8 * 1024 * 1024
         val array1 = ByteArray(sizeBytes)
         val array2 = ByteArray(sizeBytes)
-        
         Random.nextBytes(array1)
-        
+
         var totalBytesMoved = 0L
+        var checksum = 0
         val durationMs = measureTimeMillis {
-            for (cycle in 0..12) {
-                // Copy array block and read elements
+            for (cycle in 0 until 14) {
                 System.arraycopy(array1, 0, array2, 0, sizeBytes)
-                // perform some arithmetic to guarantee JVM executes this compile-path
-                var checksum = 0
-                for (i in 0 until sizeBytes step 512) {
+                var i = 0
+                while (i < sizeBytes) {
                     checksum = checksum xor array2[i].toInt()
+                    i += 256
                 }
-                totalBytesMoved += (sizeBytes * 2L) // read and written
+                totalBytesMoved += (sizeBytes * 2L)
             }
-        }
-        
+        }.coerceAtLeast(1L)
+
+        // Prevent dead-code elimination by referencing checksum
+        if (checksum == Int.MIN_VALUE) totalBytesMoved++
         val seconds = durationMs / 1000.0
-        val mbs = (totalBytesMoved / (1024.0 * 1024.0)) / seconds
-        mbs.coerceAtLeast(10.0) // Return MB/s
+        (totalBytesMoved / (1024.0 * 1024.0)) / seconds
     }
 
-    // Standard local cache sequence write/read test
     private suspend fun runStorageReadWriteTest(): Double = withContext(Dispatchers.IO) {
-        val cacheFile = File(context.cacheDir, "benchmark_telemetry.tmp")
-        val size = 5 * 1024 * 1024 // 5MB
+        val cacheFile = File(context.cacheDir, "inspector_io_bench.tmp")
+        val size = 5 * 1024 * 1024
         val data = ByteArray(size)
         Random.nextBytes(data)
 
-        var speedMbs = 0.0
         try {
-            var timeWrite = 0L
-            var timeRead = 0L
-
-            timeWrite = measureTimeMillis {
-                cacheFile.writeBytes(data)
+            val timeWrite = measureTimeMillis {
+                cacheFile.outputStream().use { stream ->
+                    stream.write(data)
+                    stream.fd.sync()
+                }
             }
-
             val readBuffer: ByteArray
-            timeRead = measureTimeMillis {
+            val timeRead = measureTimeMillis {
                 readBuffer = cacheFile.readBytes()
             }
-
-            // check read values
-            if (readBuffer.size == size) {
-                val totalSec = (timeWrite + timeRead) / 1000.0
-                val totalMb = (size * 2) / (1024.0 * 1024.0) // 10MB total
-                speedMbs = if (totalSec > 0) totalMb / totalSec else 5.0
+            if (readBuffer.size != size) {
+                throw IllegalStateException("Verified byte length mismatch during storage read")
             }
-        } catch (e: Exception) {
-            speedMbs = 12.5 // fallback safe speed
+            val totalSec = ((timeWrite + timeRead).coerceAtLeast(1L)) / 1000.0
+            val totalMb = (size * 2.0) / (1024.0 * 1024.0)
+            totalMb / totalSec
         } finally {
             if (cacheFile.exists()) {
                 cacheFile.delete()
             }
         }
-
-        speedMbs.coerceAtLeast(1.0)
     }
 }

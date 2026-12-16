@@ -1,59 +1,102 @@
 package com.example.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF22D3EE),
-    onPrimary = Color(0xFF07090E),
-    secondary = Color(0xFF10B981),
-    onSecondary = Color(0xFF07090E),
-    tertiary = Color(0xFF6366F1),
-    background = Color(0xFF07090E),
-    surface = Color(0xFF0F141E),
-    surfaceVariant = Color(0xFF161D2B),
-    onBackground = Color(0xFFF8FAFC),
-    onSurface = Color(0xFFF8FAFC),
-    outline = Color(0xFF1F293D)
-)
+val LocalInspectorColors = staticCompositionLocalOf {
+    darkInspectorColors(AccentPreset.ELECTRIC_LIME)
+}
 
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF0284C7),
-    onPrimary = Color.White,
-    secondary = Color(0xFF059669),
-    onSecondary = Color.White,
-    tertiary = Color(0xFF4F46E5),
-    background = Color(0xFFF6F8FC),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFEEF2F7),
-    onBackground = Color(0xFF0F172A),
-    onSurface = Color(0xFF0F172A),
-    outline = Color(0xFFDCE3EE)
+object InspectorTheme {
+    val colors: InspectorColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalInspectorColors.current
+}
+
+private val InspectorShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit,
+    accentPreset: AccentPreset = AccentPreset.ELECTRIC_LIME,
+    content: @Composable () -> Unit
 ) {
-    val colorScheme =
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val context = LocalContext.current
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-            darkTheme -> DarkColorScheme
-            else -> LightColorScheme
-        }
+    val palette = if (darkTheme) {
+        darkInspectorColors(accentPreset)
+    } else {
+        lightInspectorColors(accentPreset)
+    }
 
-    MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    val colorScheme = if (darkTheme) {
+        darkColorScheme(
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            primaryContainer = palette.accentContainer,
+            onPrimaryContainer = palette.accent,
+            secondary = palette.info,
+            onSecondary = palette.onAccent,
+            background = palette.background,
+            onBackground = palette.textPrimary,
+            surface = palette.surfacePrimary,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.surfaceSecondary,
+            onSurfaceVariant = palette.textSecondary,
+            surfaceContainerLowest = palette.background,
+            surfaceContainerLow = palette.surfacePrimary,
+            surfaceContainer = palette.surfaceSecondary,
+            surfaceContainerHigh = palette.surfaceElevated,
+            outline = palette.border,
+            outlineVariant = palette.borderSubtle,
+            error = palette.error,
+            onError = palette.onAccent
+        )
+    } else {
+        lightColorScheme(
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            primaryContainer = palette.accentContainer,
+            onPrimaryContainer = palette.accent,
+            secondary = palette.info,
+            onSecondary = palette.onAccent,
+            background = palette.background,
+            onBackground = palette.textPrimary,
+            surface = palette.surfacePrimary,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.surfaceSecondary,
+            onSurfaceVariant = palette.textSecondary,
+            surfaceContainerLowest = palette.background,
+            surfaceContainerLow = palette.surfacePrimary,
+            surfaceContainer = palette.surfaceSecondary,
+            surfaceContainerHigh = palette.surfaceElevated,
+            outline = palette.border,
+            outlineVariant = palette.borderSubtle,
+            error = palette.error,
+            onError = palette.onAccent
+        )
+    }
+
+    CompositionLocalProvider(LocalInspectorColors provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = InspectorShapes,
+            content = content
+        )
+    }
 }
