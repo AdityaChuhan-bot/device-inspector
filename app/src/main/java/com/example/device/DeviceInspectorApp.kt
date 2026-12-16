@@ -39,14 +39,21 @@ import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.ui.theme.BodyFontFamily
+import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.delay
 import java.util.Locale
+
+import androidx.compose.ui.graphics.vector.path
 
 val WifiIcon: ImageVector by lazy {
     ImageVector.Builder(
@@ -70,52 +77,157 @@ val WifiIcon: ImageVector by lazy {
     }.build()
 }
 
-// --- Color Palette (AMOLED Glassmorphism Theme) ---
-object InspectorTheme {
-    var isDark by mutableStateOf(true) // Start in pure dark mode by default
+val CpuChipIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "CpuChipIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(9f, 9f); horizontalLineTo(15f); verticalLineTo(15f); horizontalLineTo(9f); close()
+            moveTo(7f, 5f); horizontalLineTo(17f); verticalLineTo(7f); horizontalLineTo(19f); verticalLineTo(9f)
+            horizontalLineTo(21f); verticalLineTo(11f); horizontalLineTo(19f); verticalLineTo(13f)
+            horizontalLineTo(21f); verticalLineTo(15f); horizontalLineTo(19f); verticalLineTo(17f)
+            horizontalLineTo(17f); verticalLineTo(19f); horizontalLineTo(15f); verticalLineTo(21f)
+            horizontalLineTo(13f); verticalLineTo(19f); horizontalLineTo(11f); verticalLineTo(21f)
+            horizontalLineTo(9f); verticalLineTo(19f); horizontalLineTo(7f); verticalLineTo(17f)
+            horizontalLineTo(5f); verticalLineTo(15f); horizontalLineTo(3f); verticalLineTo(13f)
+            horizontalLineTo(5f); verticalLineTo(11f); horizontalLineTo(3f); verticalLineTo(9f)
+            horizontalLineTo(5f); verticalLineTo(7f); horizontalLineTo(7f); close()
+        }
+    }.build()
+}
 
-    val DarkBg: Color @Composable get() = if (isDark) Color(0xFF050505) else Color(0xFFF3F4F9)      // Pure AMOLED Black #050505
-    val PanelBg: Color @Composable get() = if (isDark) Color(0xFF111111) else Color(0xFFFFFFFF)     // Dark Gray #111111
-    val DividerBg: Color @Composable get() = if (isDark) Color(0xFF222222) else Color(0xFFE0E2EC)   // Glowing outline borders
-    
-    val NeonCyan: Color @Composable get() = if (isDark) Color(0xFF00E5FF) else Color(0xFF6750A4)    // Electric Cyan accent
-    val NeonBlue: Color @Composable get() = if (isDark) Color(0xFF3B82F6) else Color(0xFF21005D)    // Electric Blue accent
-    val NeonTeal: Color @Composable get() = if (isDark) Color(0xFF10B981) else Color(0xFF1D6D3F)    // Emerald Green accent
-    val WarmCoral: Color @Composable get() = if (isDark) Color(0xFFEF4444) else Color(0xFFB3261E)   // Scarlet Red warning
-    val AmberGlow: Color @Composable get() = if (isDark) Color(0xFFF59E0B) else Color(0xFFE65100)   // Bright Amber/Orange
-    val NeonPurple: Color @Composable get() = if (isDark) Color(0xFFA855F7) else Color(0xFF6200EE)  // Electric Violet/Purple
-    
-    val TextWhite: Color @Composable get() = if (isDark) Color(0xFFFFFFFF) else Color(0xFF1B1B1F)   // High contrast white text
-    val TextMuted: Color @Composable get() = if (isDark) Color(0xFF9CA3AF) else Color(0xFF44474E)   // Cool gray sub-labels
-    val TextDark: Color @Composable get() = if (isDark) Color(0xFF4B5563) else Color(0xFF74777F)    // Muted accent gray
+val RamChipIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "RamChipIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(3f, 7f); horizontalLineTo(21f); verticalLineTo(15f); horizontalLineTo(3f); close()
+            moveTo(5f, 16f); horizontalLineTo(7f); verticalLineTo(19f); horizontalLineTo(5f); close()
+            moveTo(9f, 16f); horizontalLineTo(11f); verticalLineTo(19f); horizontalLineTo(9f); close()
+            moveTo(13f, 16f); horizontalLineTo(15f); verticalLineTo(19f); horizontalLineTo(13f); close()
+            moveTo(17f, 16f); horizontalLineTo(19f); verticalLineTo(19f); horizontalLineTo(17f); close()
+        }
+    }.build()
+}
+
+val BatteryCellIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BatteryCellIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(15f, 4f); horizontalLineTo(13.5f); verticalLineTo(2f); horizontalLineTo(10.5f)
+            verticalLineTo(4f); horizontalLineTo(9f); arcTo(2f, 2f, 0f, false, false, 7f, 6f)
+            verticalLineTo(20f); arcTo(2f, 2f, 0f, false, false, 9f, 22f); horizontalLineTo(15f)
+            arcTo(2f, 2f, 0f, false, false, 17f, 20f); verticalLineTo(6f)
+            arcTo(2f, 2f, 0f, false, false, 15f, 4f); close()
+            moveTo(13f, 12.5f); horizontalLineTo(15f); lineTo(11.5f, 18f); verticalLineTo(13.5f)
+            horizontalLineTo(9.5f); lineTo(12.5f, 8f); verticalLineTo(12.5f); close()
+        }
+    }.build()
+}
+
+val StorageDriveIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "StorageDriveIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(4f, 4f); horizontalLineTo(20f); verticalLineTo(10f); horizontalLineTo(4f); close()
+            moveTo(4f, 13f); horizontalLineTo(20f); verticalLineTo(20f); horizontalLineTo(4f); close()
+            moveTo(7f, 16f); horizontalLineTo(10f); verticalLineTo(18f); horizontalLineTo(7f); close()
+        }
+    }.build()
+}
+
+val SensorPulseIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "SensorPulseIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(12f, 10f); arcTo(2f, 2f, 0f, true, false, 12f, 14f)
+            arcTo(2f, 2f, 0f, true, false, 12f, 10f); close()
+            moveTo(6.3f, 6.3f); lineTo(7.7f, 7.7f); arcTo(6f, 6f, 0f, false, false, 7.7f, 16.3f)
+            lineTo(6.3f, 17.7f); arcTo(8f, 8f, 0f, false, true, 6.3f, 6.3f); close()
+            moveTo(17.7f, 6.3f); arcTo(8f, 8f, 0f, false, true, 17.7f, 17.7f)
+            lineTo(16.3f, 16.3f); arcTo(6f, 6f, 0f, false, false, 16.3f, 7.7f); close()
+        }
+    }.build()
+}
+
+val PhoneDeviceIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "PhoneDeviceIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(7f, 2f); horizontalLineTo(17f); arcTo(2f, 2f, 0f, false, true, 19f, 4f)
+            verticalLineTo(20f); arcTo(2f, 2f, 0f, false, true, 17f, 22f); horizontalLineTo(7f)
+            arcTo(2f, 2f, 0f, false, true, 5f, 20f); verticalLineTo(4f)
+            arcTo(2f, 2f, 0f, false, true, 7f, 2f); close()
+            moveTo(7f, 5f); verticalLineTo(18f); horizontalLineTo(17f); verticalLineTo(5f); close()
+        }
+    }.build()
+}
+
+// --- Color Palette (Obsidian Dark & Porcelain Light Precision Telemetry) ---
+object InspectorTheme {
+    var isDark by mutableStateOf(true)
+
+    val DarkBg: Color @Composable get() = if (isDark) Color(0xFF07090E) else Color(0xFFF6F8FC)
+    val PanelBg: Color @Composable get() = if (isDark) Color(0xFF0F141E) else Color(0xFFFFFFFF)
+    val SurfaceElevated: Color @Composable get() = if (isDark) Color(0xFF161D2B) else Color(0xFFEEF2F7)
+    val DividerBg: Color @Composable get() = if (isDark) Color(0xFF1F293D) else Color(0xFFDCE3EE)
+
+    val NeonCyan: Color @Composable get() = if (isDark) Color(0xFF22D3EE) else Color(0xFF0284C7)
+    val NeonBlue: Color @Composable get() = if (isDark) Color(0xFF6366F1) else Color(0xFF4F46E5)
+    val NeonTeal: Color @Composable get() = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
+    val WarmCoral: Color @Composable get() = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
+    val AmberGlow: Color @Composable get() = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    val NeonPurple: Color @Composable get() = if (isDark) Color(0xFFA855F7) else Color(0xFF7C3AED)
+
+    val TextWhite: Color @Composable get() = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val TextMuted: Color @Composable get() = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+    val TextDark: Color @Composable get() = if (isDark) Color(0xFF475569) else Color(0xFF94A3B8)
 }
 
 @Composable
 fun ThemeToggleIcon(isDark: Boolean, tint: Color, modifier: Modifier = Modifier) {
     if (isDark) {
-        Canvas(modifier = modifier) {
-            // Smooth custom path rendering for crescent moon
-            drawCircle(
-                color = tint,
-                radius = size.minDimension / 2.2f,
-                center = center
-            )
-            drawCircle(
-                color = Color.Transparent,
-                radius = size.minDimension / 2.3f,
-                center = center.copy(x = center.x - size.minDimension / 4f, y = center.y - size.minDimension / 4f),
-                blendMode = androidx.compose.ui.graphics.BlendMode.Clear
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.Star,
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
     } else {
-        // Aesthetic custom rendering for shiny sun
         Canvas(modifier = modifier) {
             drawCircle(
                 color = tint,
-                radius = size.minDimension / 4.4f,
+                radius = size.minDimension / 4.6f,
                 center = center
             )
-            val rayLength = size.minDimension / 2f
             val numRays = 8
             for (i in 0 until numRays) {
                 val angle = (i * 2 * Math.PI / numRays).toFloat()
@@ -123,12 +235,12 @@ fun ThemeToggleIcon(isDark: Boolean, tint: Color, modifier: Modifier = Modifier)
                 val startY = center.y + (size.minDimension / 3.4f) * kotlin.math.sin(angle)
                 val endX = center.x + (size.minDimension / 2.2f) * kotlin.math.cos(angle)
                 val endY = center.y + (size.minDimension / 2.2f) * kotlin.math.sin(angle)
-                
+
                 drawLine(
                     color = tint,
                     start = Offset(startX, startY),
                     end = Offset(endX, endY),
-                    strokeWidth = 2.dp.toPx(),
+                    strokeWidth = 1.8.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
@@ -139,89 +251,28 @@ fun ThemeToggleIcon(isDark: Boolean, tint: Color, modifier: Modifier = Modifier)
 @Composable
 fun GridBackground(modifier: Modifier = Modifier) {
     val isDark = InspectorTheme.isDark
-    val gridColor = if (isDark) Color(0xFF131B2A).copy(alpha = 0.5f) else Color(0xFFE2E8F0).copy(alpha = 0.6f)
-    val dotColor = if (isDark) Color(0xFF00E5FF).copy(alpha = 0.08f) else Color(0xFF6750A4).copy(alpha = 0.05f)
+    val glowPrimary = if (isDark) Color(0xFF22D3EE).copy(alpha = 0.08f) else Color(0xFF0284C7).copy(alpha = 0.06f)
+    val glowSecondary = if (isDark) Color(0xFF6366F1).copy(alpha = 0.07f) else Color(0xFF4F46E5).copy(alpha = 0.05f)
 
-    val infiniteTransition = rememberInfiniteTransition(label = "gridSweep")
-    val sweepProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(5000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sweepProgress"
-    )
-
-    val neonColor = if (isDark) Color(0xFF00E5FF) else Color(0xFF6750A4)
-
+    // Static, GPU-friendly ambient radial glow (zero per-frame animation overhead)
     Canvas(modifier = modifier.fillMaxSize()) {
-        val width = size.width
-        val height = size.height
-        val stepX = 24.dp.toPx()
-        val stepY = 24.dp.toPx()
-
-        // Vertical grid lines
-        var x = 0f
-        while (x < width) {
-            drawLine(
-                color = gridColor,
-                start = Offset(x, 0f),
-                end = Offset(x, height),
-                strokeWidth = 0.5.dp.toPx()
-            )
-            x += stepX
-        }
-
-        // Horizontal grid lines
-        var y = 0f
-        while (y < height) {
-            drawLine(
-                color = gridColor,
-                start = Offset(0f, y),
-                end = Offset(width, y),
-                strokeWidth = 0.5.dp.toPx()
-            )
-            y += stepY
-        }
-
-        // Accent dots at intersections
-        x = 0f
-        while (x < width) {
-            y = 0f
-            while (y < height) {
-                drawCircle(
-                    color = dotColor,
-                    radius = 2.dp.toPx(),
-                    center = Offset(x, y)
-                )
-                y += stepY
-            }
-            x += stepX
-        }
-
-        // Dynamic futuristic laser scanline vertical sweep
-        val sweepY = sweepProgress * height
-        drawLine(
-            color = neonColor.copy(alpha = 0.18f),
-            start = Offset(0f, sweepY),
-            end = Offset(width, sweepY),
-            strokeWidth = 1.5.dp.toPx()
-        )
-
-        // Trailing gradient laser bloom
-        val trailHeight = 150f
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    neonColor.copy(alpha = 0.05f),
-                    Color.Transparent
-                ),
-                startY = (sweepY - trailHeight).coerceAtLeast(0f),
-                endY = sweepY
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(glowPrimary, Color.Transparent),
+                center = Offset(size.width * 0.85f, size.height * 0.08f),
+                radius = size.maxDimension * 0.55f
             ),
-            topLeft = Offset(0f, (sweepY - trailHeight).coerceAtLeast(0f)),
-            size = androidx.compose.ui.geometry.Size(width, trailHeight.coerceAtMost(sweepY))
+            radius = size.maxDimension * 0.55f,
+            center = Offset(size.width * 0.85f, size.height * 0.08f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(glowSecondary, Color.Transparent),
+                center = Offset(size.width * 0.12f, size.height * 0.88f),
+                radius = size.maxDimension * 0.50f
+            ),
+            radius = size.maxDimension * 0.50f,
+            center = Offset(size.width * 0.12f, size.height * 0.88f)
         )
     }
 }
@@ -229,26 +280,17 @@ fun GridBackground(modifier: Modifier = Modifier) {
 fun Modifier.drawCyberCorners(badgeBg: Color, glowFactor: Float = 1f): Modifier {
     return this.drawWithContent {
         drawContent()
-        
-        // Draw cool futuristic corner brackets on top of each card
-        val len = 12.dp.toPx()
-        val thickness = 1.6.dp.toPx()
-        val alpha = (0.25f + 0.55f * glowFactor).coerceIn(0f, 1f)
+        val len = 8.dp.toPx()
+        val thickness = 1.25.dp.toPx()
+        val alpha = (0.28f * glowFactor).coerceIn(0.12f, 0.45f)
         val finalColor = badgeBg.copy(alpha = alpha)
-        
-        // Top-Left L bracket
+
         drawLine(color = finalColor, start = Offset(0f, 0f), end = Offset(len, 0f), strokeWidth = thickness)
         drawLine(color = finalColor, start = Offset(0f, 0f), end = Offset(0f, len), strokeWidth = thickness)
-        
-        // Top-Right L bracket
         drawLine(color = finalColor, start = Offset(size.width, 0f), end = Offset(size.width - len, 0f), strokeWidth = thickness)
         drawLine(color = finalColor, start = Offset(size.width, 0f), end = Offset(size.width, len), strokeWidth = thickness)
-        
-        // Bottom-Left L bracket
         drawLine(color = finalColor, start = Offset(0f, size.height), end = Offset(len, size.height), strokeWidth = thickness)
         drawLine(color = finalColor, start = Offset(0f, size.height), end = Offset(0f, size.height - len), strokeWidth = thickness)
-        
-        // Bottom-Right L bracket
         drawLine(color = finalColor, start = Offset(size.width, size.height), end = Offset(size.width - len, size.height), strokeWidth = thickness)
         drawLine(color = finalColor, start = Offset(size.width, size.height), end = Offset(size.width, size.height - len), strokeWidth = thickness)
     }
@@ -256,20 +298,9 @@ fun Modifier.drawCyberCorners(badgeBg: Color, glowFactor: Float = 1f): Modifier 
 
 @Composable
 fun TelemetryActiveDot(color: Color, modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "alpha"
-    )
-    
     Canvas(modifier = modifier.size(10.dp)) {
-        drawCircle(color = color.copy(alpha = alpha * 0.35f), radius = size.minDimension / 2f)
-        drawCircle(color = color, radius = size.minDimension / 4.4f)
+        drawCircle(color = color.copy(alpha = 0.25f), radius = size.minDimension / 2f)
+        drawCircle(color = color, radius = size.minDimension / 4.2f)
     }
 }
 
@@ -278,7 +309,7 @@ fun RightChevron(tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val path = androidx.compose.ui.graphics.Path().apply {
+        val path = Path().apply {
             moveTo(w * 0.35f, h * 0.25f)
             lineTo(w * 0.65f, h * 0.5f)
             lineTo(w * 0.35f, h * 0.75f)
@@ -296,7 +327,6 @@ fun RightChevron(tint: Color, modifier: Modifier = Modifier) {
 @Composable
 fun DeviceInspectorApp(viewModel: DeviceViewModel) {
     val currentScreen by viewModel.currentScreen.collectAsState()
-    val context = LocalContext.current
 
     BackHandler(enabled = currentScreen != "dashboard" && currentScreen != "splash") {
         viewModel.navigateBack()
@@ -312,22 +342,16 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
                 targetState = currentScreen,
                 transitionSpec = {
                     if (initialState == "splash") {
-                        fadeIn(animationSpec = tween(250)) with fadeOut(animationSpec = tween(150))
+                        fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(140))
                     } else {
                         val isGoBack = targetState == "dashboard" || targetState == "splash"
-                        slideInHorizontally(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
-                            initialOffsetX = { if (isGoBack) -it else it }
-                        ) + fadeIn(animationSpec = tween(200)) with slideOutHorizontally(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
-                            targetOffsetX = { if (isGoBack) it else -it }
-                        ) + fadeOut(animationSpec = tween(150))
+                        (slideInHorizontally(
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                            initialOffsetX = { if (isGoBack) -it / 4 else it / 4 }
+                        ) + fadeIn(animationSpec = tween(180))) togetherWith (slideOutHorizontally(
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            targetOffsetX = { if (isGoBack) it / 4 else -it / 4 }
+                        ) + fadeOut(animationSpec = tween(140)))
                     }
                 },
                 label = "ScreenTransition"
@@ -357,40 +381,16 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
 @Composable
 fun SplashScreen() {
     var animStart by remember { mutableStateOf(false) }
-    
+
     val scale by animateFloatAsState(
-        targetValue = if (animStart) 1f else 0.7f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (animStart) 1f else 0.84f,
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
         label = "LogoScale"
     )
     val opacity by animateFloatAsState(
         targetValue = if (animStart) 1f else 0f,
-        animationSpec = tween(1000),
+        animationSpec = tween(420),
         label = "LogoOpacity"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "splashScanner")
-    
-    // Smooth angle rotation for sweep arm
-    val scanAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "scanAngle"
-    )
-
-    // Pulse radius fraction
-    val pulseFraction by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = EaseOutQuad),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulseFraction"
     )
 
     LaunchedEffect(Unit) {
@@ -407,106 +407,61 @@ fun SplashScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(24.dp)
         ) {
-            // Animated Radar Scanner Ring
-            val cyanColor = InspectorTheme.NeonCyan
-            val blueColor = InspectorTheme.NeonBlue
             Box(
                 modifier = Modifier
-                    .size(160.dp)
+                    .size(124.dp)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                         alpha = opacity
                     }
-                    .drawBehind {
-                        val centerOffset = center
-                        val maxRadius = 75.dp.toPx()
-                        
-                        // Reference circles (HUD scope circles)
-                        drawCircle(
-                            color = blueColor.copy(alpha = 0.15f),
-                            radius = maxRadius,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                        drawCircle(
-                            color = blueColor.copy(alpha = 0.25f),
-                            radius = maxRadius * 0.7f,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                        drawCircle(
-                            color = blueColor.copy(alpha = 0.35f),
-                            radius = maxRadius * 0.4f,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                        
-                        // Expanding active pulse sonar wave
-                        drawCircle(
-                            color = cyanColor,
-                            radius = maxRadius * pulseFraction,
-                            alpha = (1f - pulseFraction) * 0.4f,
-                            style = Stroke(width = 2.dp.toPx())
-                        )
-                        
-                        // Tactical rotating scanner arm
-                        val armAngleRad = Math.toRadians((scanAngle - 90).toDouble())
-                        val endX = centerOffset.x + maxRadius * kotlin.math.cos(armAngleRad).toFloat()
-                        val endY = centerOffset.y + maxRadius * kotlin.math.sin(armAngleRad).toFloat()
-                        drawLine(
-                            color = cyanColor.copy(alpha = 0.7f),
-                            start = centerOffset,
-                            end = Offset(endX, endY),
-                            strokeWidth = 2.dp.toPx()
-                        )
-                    },
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(InspectorTheme.PanelBg)
+                    .border(1.5.dp, InspectorTheme.NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(30.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = "Inspector Logo",
-                    tint = InspectorTheme.NeonCyan,
-                    modifier = Modifier.size(64.dp)
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher_art),
+                    contentDescription = "Device Inspector Logo",
+                    modifier = Modifier
+                        .size(116.dp)
+                        .clip(RoundedCornerShape(28.dp))
                 )
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
             Text(
                 text = "DEVICE INSPECTOR",
-                fontSize = 28.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = DisplayFontFamily,
                 color = InspectorTheme.TextWhite,
-                letterSpacing = 4.sp,
+                letterSpacing = 2.5.sp,
                 modifier = Modifier.testTag("splash_title")
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "REAL-TIME DIAGNOSTIC SHIELD",
+                text = "SYSTEM DIAGNOSTICS & POWER TELEMETRY",
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = MonoFontFamily,
+                fontWeight = FontWeight.Medium,
                 color = InspectorTheme.NeonTeal,
-                letterSpacing = 2.sp
+                letterSpacing = 1.4.sp,
+                textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
-            // Simulated terminal scan log
-            var lText by remember { mutableStateOf("Initializing system telemetry indexes...") }
-            LaunchedEffect(Unit) {
-                delay(600)
-                lText = "Evaluating multicore CPU configurations..."
-                delay(600)
-                lText = "Registering sensory hardware streams..."
-            }
-
-            Text(
-                text = "▶ $lText",
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                color = InspectorTheme.TextMuted,
-                textAlign = TextAlign.Center
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .width(160.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp)),
+                color = InspectorTheme.NeonCyan,
+                trackColor = InspectorTheme.DividerBg
             )
         }
     }
@@ -514,38 +469,25 @@ fun SplashScreen() {
 
 @Composable
 fun StaggeredFadeInContainer(
-    delayMillis: Int,
+    @Suppress("UNUSED_PARAMETER") delayMillis: Int,
     content: @Composable () -> Unit
 ) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(delayMillis.toLong())
-        visible = true
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(220, easing = LinearOutSlowInEasing)) + 
-                slideInVertically(
-                    initialOffsetY = { 20 }, 
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ) +
-                scaleIn(
-                    initialScale = 0.95f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ),
-        exit = fadeOut(animationSpec = tween(150))
-    ) {
-        content()
-    }
+    // Render immediately with zero coroutine timer lag for crisp 120fps scrolling & navigation
+    content()
 }
 
 // ================= DASHBOARD SCREEN =================
+
+private data class DashboardModuleSpec(
+    val title: String,
+    val subtitle: String,
+    val infoText: String,
+    val badge: String,
+    val badgeBg: Color,
+    val icon: ImageVector,
+    val testTag: String,
+    val route: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -554,24 +496,157 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
     val cpu by viewModel.cpuInfo.collectAsState()
     val ram by viewModel.ramInfo.collectAsState()
     val battery by viewModel.batteryInfo.collectAsState()
+    val batterySession by viewModel.batterySessionStats.collectAsState()
     val storage by viewModel.storageInfo.collectAsState()
     val network by viewModel.networkInfo.collectAsState()
     val sensors by viewModel.sensorList.collectAsState()
     val display by viewModel.displayInfo.collectAsState()
-    val hardwareInfo by viewModel.hardwareInfo.collectAsState()
-    
+    val coreMetrics by viewModel.coreSystemMetrics.collectAsState()
+    val osDetails by viewModel.osDetails.collectAsState()
+
     val diagState by viewModel.diagnosticState.collectAsState()
     val diagTests by viewModel.diagnosticTests.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
-    var manualTrigger by remember { mutableStateOf(0) }
+    var manualTrigger by remember { mutableIntStateOf(0) }
     val rotationAnim by animateFloatAsState(
         targetValue = manualTrigger * 360f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        animationSpec = tween(450, easing = FastOutSlowInEasing),
         label = "refreshRotation"
+    )
+
+    val ramPercent = ((ram.usedBytes.toDouble() / ram.totalBytes.toDouble().coerceAtLeast(1.0)) * 100).toInt().coerceIn(0, 100)
+    val storagePercent = ((storage.usedBytes.toDouble() / storage.totalBytes.toDouble().coerceAtLeast(1.0)) * 100).toInt().coerceIn(0, 100)
+    val cpuLoadPct = (cpu.currentLoad * 100).toInt().coerceIn(0, 100)
+    val formattedBattTemp = formatTemperature(battery.temperatureCelsius, batterySession.useFahrenheit)
+
+    val passedCount = diagTests.count { it.status == "PASSED" }
+    val totalCount = diagTests.size
+    val diagBadge = when (diagState) {
+        DiagnosticState.IDLE -> "RUN SCAN"
+        DiagnosticState.RUNNING -> "TESTING"
+        DiagnosticState.FINISHED -> "$passedCount/$totalCount OK"
+    }
+    val diagBadgeBg = when (diagState) {
+        DiagnosticState.IDLE -> InspectorTheme.NeonCyan
+        DiagnosticState.RUNNING -> InspectorTheme.AmberGlow
+        DiagnosticState.FINISHED -> InspectorTheme.NeonTeal
+    }
+    val diagInfoText = when (diagState) {
+        DiagnosticState.IDLE -> "Verify registers, buses & sensor streams"
+        DiagnosticState.RUNNING -> "Actively checking hardware drivers"
+        DiagnosticState.FINISHED -> "All system & sensor diagnostics finished"
+    }
+
+    val abiTag = coreMetrics.abis.firstOrNull() ?: cpu.architecture
+    val volLabel = if (storage.volumes.isNotEmpty()) " • ${storage.volumes.size} Vol" else ""
+    val battFlowTag = if (battery.isPluggedIn && battery.incomingCurrentMa > 0) {
+        "+${battery.incomingCurrentMa} mA IN"
+    } else {
+        "-${battery.outgoingCurrentMa} mA OUT"
+    }
+
+    val moduleSpecs = listOf(
+        DashboardModuleSpec(
+            title = "Central Processor",
+            subtitle = "${cpu.socManufacturer} • ${cpu.model}",
+            infoText = "Load: $cpuLoadPct% • $abiTag • ${cpu.temperature}",
+            badge = "${cpu.onlineCoreCount}/${cpu.coreCount} Cores",
+            badgeBg = InspectorTheme.NeonTeal,
+            icon = CpuChipIcon,
+            testTag = "btn_nav_cpu",
+            route = "cpu"
+        ),
+        DashboardModuleSpec(
+            title = "Real-Time RAM",
+            subtitle = "Total: ${coreMetrics.totalRamFormatted} • Used: ${formatBytes(ram.usedBytes)}",
+            infoText = "Free: ${coreMetrics.availableRamFormatted} • Heap: ${ram.memoryClassMb} MB",
+            badge = "$ramPercent% Used",
+            badgeBg = InspectorTheme.NeonCyan,
+            icon = RamChipIcon,
+            testTag = "btn_nav_ram",
+            route = "ram"
+        ),
+        DashboardModuleSpec(
+            title = "Battery & Thermal Lab",
+            subtitle = "${battery.percentage}% • $battFlowTag • $formattedBattTemp",
+            infoText = "${battery.chargingSpeedTier} • ${battery.healthStatus}",
+            badge = formattedBattTemp,
+            badgeBg = if (battery.temperatureCelsius < 38f) InspectorTheme.NeonTeal else InspectorTheme.WarmCoral,
+            icon = BatteryCellIcon,
+            testTag = "btn_nav_battery",
+            route = "battery"
+        ),
+        DashboardModuleSpec(
+            title = "Storage Engine",
+            subtitle = "Internal: ${formatBytes(storage.totalBytes)} (HW: ${formatBytes(storage.hardwareTotalBytes)})",
+            infoText = "Free: ${formatBytes(storage.freeBytes)}$volLabel",
+            badge = "$storagePercent% Used",
+            badgeBg = InspectorTheme.AmberGlow,
+            icon = StorageDriveIcon,
+            testTag = "btn_nav_storage",
+            route = "storage"
+        ),
+        DashboardModuleSpec(
+            title = "Network & Speed Check",
+            subtitle = "DL / UL / Ping Probe • ${network.wifiSsid}",
+            infoText = "IP: ${network.ipAddress} • Link: ${network.wifiLinkSpeedMbps} Mbps",
+            badge = "Speed Test",
+            badgeBg = InspectorTheme.NeonCyan,
+            icon = WifiIcon,
+            testTag = "btn_nav_network",
+            route = "network"
+        ),
+        DashboardModuleSpec(
+            title = "Physical Sensors",
+            subtitle = "${sensors.size} Hardware Sensors",
+            infoText = "Accelerometer, Gyroscope, Magnetometer...",
+            badge = "Live Scope",
+            badgeBg = InspectorTheme.NeonBlue,
+            icon = SensorPulseIcon,
+            testTag = "btn_nav_sensors",
+            route = "sensors"
+        ),
+        DashboardModuleSpec(
+            title = "Display & Panel",
+            subtitle = "${display.resolution} • ${display.dpi} DPI",
+            infoText = "Size: ${String.format(Locale.getDefault(), "%.1f\"", display.screenSizeInches)} • ${display.refreshRate.toInt()} Hz",
+            badge = "${display.refreshRate.toInt()} Hz",
+            badgeBg = InspectorTheme.NeonTeal,
+            icon = PhoneDeviceIcon,
+            testTag = "btn_nav_display",
+            route = "display"
+        ),
+        DashboardModuleSpec(
+            title = "Android OS & Build",
+            subtitle = "${osDetails.androidVersion} • ${osDetails.codeName}",
+            infoText = "API ${osDetails.sdkInt} • Patch: ${osDetails.securityPatch}",
+            badge = osDetails.buildType.uppercase(Locale.getDefault()),
+            badgeBg = InspectorTheme.NeonPurple,
+            icon = Icons.Default.Settings,
+            testTag = "btn_nav_os",
+            route = "os"
+        ),
+        DashboardModuleSpec(
+            title = "Compute Benchmark",
+            subtitle = "Multi-core & memory stress suite",
+            infoText = "Single/Multi CPU, cache & array speed probe",
+            badge = "Benchmark",
+            badgeBg = InspectorTheme.AmberGlow,
+            icon = Icons.Default.Star,
+            testTag = "btn_nav_benchmark",
+            route = "benchmark"
+        ),
+        DashboardModuleSpec(
+            title = "System & Sensor Tests",
+            subtitle = "Hardware diagnostics & driver check",
+            infoText = diagInfoText,
+            badge = diagBadge,
+            badgeBg = diagBadgeBg,
+            icon = Icons.Default.CheckCircle,
+            testTag = "btn_nav_system_test",
+            route = "system_test"
+        )
     )
 
     Scaffold(
@@ -581,54 +656,76 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                     .fillMaxWidth()
                     .background(InspectorTheme.DarkBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Device Inspector",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InspectorTheme.TextWhite
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_launcher_art),
+                            contentDescription = "Device Inspector Icon",
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, InspectorTheme.NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TelemetryActiveDot(color = InspectorTheme.NeonTeal)
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "System Status: Optimal • ${summary.deviceName}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = InspectorTheme.TextMuted,
+                                text = "Device Inspector",
+                                fontSize = 21.sp,
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = InspectorTheme.TextWhite,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TelemetryActiveDot(color = InspectorTheme.NeonTeal)
+                                Text(
+                                    text = "${summary.deviceName} • Live",
+                                    fontSize = 12.sp,
+                                    fontFamily = BodyFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    color = InspectorTheme.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                    
+
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
                             onClick = { InspectorTheme.isDark = !InspectorTheme.isDark },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(if (InspectorTheme.isDark) Color(0xFF312E4A) else Color(0xFFEADDFF))
-                                .testTag("dashboard_theme_switcher")
+                            modifier = Modifier.testTag("dashboard_theme_switcher")
                         ) {
-                            ThemeToggleIcon(
-                                isDark = InspectorTheme.isDark,
-                                tint = if (InspectorTheme.isDark) Color(0xFFD0BCFF) else Color(0xFF21005D),
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(InspectorTheme.SurfaceElevated)
+                                    .border(1.dp, InspectorTheme.DividerBg, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ThemeToggleIcon(
+                                    isDark = InspectorTheme.isDark,
+                                    tint = InspectorTheme.NeonCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         IconButton(
@@ -636,22 +733,27 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                                 manualTrigger++
                                 viewModel.refreshDashboard()
                             },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(if (InspectorTheme.isDark) Color(0xFF312E4A) else Color(0xFFEADDFF))
-                                .testTag("dashboard_refresh_button")
+                            modifier = Modifier.testTag("dashboard_refresh_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh System",
-                                tint = if (InspectorTheme.isDark) Color(0xFFD0BCFF) else Color(0xFF21005D),
+                            Box(
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer {
-                                        rotationZ = rotationAnim
-                                    }
-                            )
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(InspectorTheme.SurfaceElevated)
+                                    .border(1.dp, InspectorTheme.DividerBg, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh System",
+                                    tint = InspectorTheme.NeonCyan,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer {
+                                            rotationZ = rotationAnim
+                                        }
+                                )
+                            }
                         }
                     }
                 }
@@ -667,305 +769,336 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                 .padding(innerPadding)
                 .testTag("dashboard_swipe_refresh")
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-            item { Spacer(modifier = Modifier.height(4.dp)) }
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isWide = maxWidth >= 600.dp
 
-            // Overview Device Information Banner
-            item {
-                val bannerBg = if (InspectorTheme.isDark) Color(0xFF211B35) else Color(0xFFEADDFF)
-                val bannerText = if (InspectorTheme.isDark) Color(0xFFEADDFF) else Color(0xFF21005D)
-                val iconBg = if (InspectorTheme.isDark) Color(0xFF38354A) else Color.White
-                val iconTint = if (InspectorTheme.isDark) Color(0xFFD0BCFF) else Color(0xFF6750A4)
-                val dividerColor = bannerText.copy(alpha = 0.15f)
-
-                val infiniteTransition = rememberInfiniteTransition(label = "bannerBorder")
-                val glowAlpha by infiniteTransition.animateFloat(
-                    initialValue = 0.3f,
-                    targetValue = 0.85f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(2200, easing = EaseInOutSine),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "glowAlpha"
-                )
-
-                Card(
+                LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.navigateTo("os") }
-                        .testTag("btn_overview_os"),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = bannerBg),
-                    border = BorderStroke(1.5.dp, InspectorTheme.NeonCyan.copy(alpha = glowAlpha))
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    // Hero Device Identity Card
+                    item {
+                        val heroBrush = if (InspectorTheme.isDark) {
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF131B2E), Color(0xFF0E1525))
+                            )
+                        } else {
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFFFFFFFF), Color(0xFFEFF6FF))
+                            )
+                        }
+
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.navigateTo("os") }
+                                .testTag("btn_overview_os"),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                            border = BorderStroke(1.dp, InspectorTheme.NeonCyan.copy(alpha = 0.35f))
                         ) {
-                            Box(
+                            Column(
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(iconBg),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .background(heroBrush)
+                                    .padding(18.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = "Manufacturer",
-                                    tint = iconTint,
-                                    modifier = Modifier.size(24.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(InspectorTheme.NeonCyan.copy(alpha = 0.14f))
+                                                .border(1.dp, InspectorTheme.NeonCyan.copy(alpha = 0.3f), RoundedCornerShape(14.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = PhoneDeviceIcon,
+                                                contentDescription = "Device Overview",
+                                                tint = InspectorTheme.NeonCyan,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = summary.manufacturer,
+                                                fontSize = 19.sp,
+                                                fontFamily = DisplayFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InspectorTheme.TextWhite,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${summary.modelNumber} • ${cpu.model}",
+                                                fontSize = 12.sp,
+                                                fontFamily = BodyFontFamily,
+                                                color = InspectorTheme.TextMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(InspectorTheme.NeonTeal.copy(alpha = 0.14f))
+                                            .border(1.dp, InspectorTheme.NeonTeal.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "API ${summary.sdkLevel}",
+                                            fontSize = 11.sp,
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InspectorTheme.NeonTeal
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 14.dp),
+                                    color = InspectorTheme.DividerBg
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "OPERATING SYSTEM",
+                                            fontSize = 10.sp,
+                                            fontFamily = MonoFontFamily,
+                                            color = InspectorTheme.TextMuted
+                                        )
+                                        Text(
+                                            text = summary.androidVersion,
+                                            fontSize = 13.sp,
+                                            fontFamily = DisplayFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = InspectorTheme.TextWhite
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "PATCH",
+                                            fontSize = 10.sp,
+                                            fontFamily = MonoFontFamily,
+                                            color = InspectorTheme.TextMuted
+                                        )
+                                        Text(
+                                            text = summary.securityPatch,
+                                            fontSize = 13.sp,
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = InspectorTheme.NeonCyan
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = "UPTIME",
+                                            fontSize = 10.sp,
+                                            fontFamily = MonoFontFamily,
+                                            color = InspectorTheme.TextMuted
+                                        )
+                                        Text(
+                                            text = summary.uptime,
+                                            fontSize = 13.sp,
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = InspectorTheme.TextWhite
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Live System Vitals Strip (4 compact interactive summary tiles)
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                QuickVitalTile(
+                                    label = "CPU LOAD",
+                                    value = "$cpuLoadPct%",
+                                    detail = "${cpu.onlineCoreCount}/${cpu.coreCount} cores",
+                                    progress = cpu.currentLoad,
+                                    accent = InspectorTheme.NeonTeal,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.navigateTo("cpu") }
+                                )
+                                QuickVitalTile(
+                                    label = "RAM USED",
+                                    value = "$ramPercent%",
+                                    detail = formatBytes(ram.usedBytes),
+                                    progress = ramPercent / 100f,
+                                    accent = InspectorTheme.NeonCyan,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.navigateTo("ram") }
                                 )
                             }
-                            Column {
-                                Text(
-                                    text = summary.manufacturer,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = bannerText
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val battColor = if (battery.isPluggedIn) InspectorTheme.NeonTeal else InspectorTheme.AmberGlow
+                                QuickVitalTile(
+                                    label = "BATTERY & TEMP",
+                                    value = "${battery.percentage}%",
+                                    detail = "$battFlowTag • $formattedBattTemp",
+                                    progress = battery.percentage / 100f,
+                                    accent = battColor,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.navigateTo("battery") }
                                 )
-                                Text(
-                                    text = "Model: ${summary.modelNumber}",
-                                    fontSize = 13.sp,
-                                    color = bannerText.copy(alpha = 0.8f)
+                                QuickVitalTile(
+                                    label = "STORAGE",
+                                    value = "$storagePercent%",
+                                    detail = "${formatBytes(storage.freeBytes)} free",
+                                    progress = storagePercent / 100f,
+                                    accent = InspectorTheme.NeonBlue,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.navigateTo("storage") }
                                 )
                             }
                         }
+                    }
 
-                        Divider(
-                            modifier = Modifier.padding(vertical = 16.dp),
-                            color = dividerColor
+                    item {
+                        Text(
+                            text = "HARDWARE & DIAGNOSTIC MODULES",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = MonoFontFamily,
+                            letterSpacing = 1.4.sp,
+                            color = InspectorTheme.TextMuted,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = "OS Version",
-                                    fontSize = 11.sp,
-                                    color = bannerText.copy(alpha = 0.6f)
-                                )
-                                Text(
-                                    text = summary.androidVersion,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = bannerText
-                                )
+                    if (isWide) {
+                        val rows = moduleSpecs.chunked(2)
+                        items(rows) { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                pair.forEach { spec ->
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        DashboardLinkCard(
+                                            title = spec.title,
+                                            subtitle = spec.subtitle,
+                                            infoText = spec.infoText,
+                                            badge = spec.badge,
+                                            badgeBg = spec.badgeBg,
+                                            icon = spec.icon,
+                                            testTag = spec.testTag,
+                                            onClick = { viewModel.navigateTo(spec.route) }
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "System Uptime",
-                                    fontSize = 11.sp,
-                                    color = bannerText.copy(alpha = 0.6f)
-                                )
-                                Text(
-                                    text = summary.uptime,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = bannerText
-                                )
-                            }
+                        }
+                    } else {
+                        items(moduleSpecs, key = { it.route }) { spec ->
+                            DashboardLinkCard(
+                                title = spec.title,
+                                subtitle = spec.subtitle,
+                                infoText = spec.infoText,
+                                badge = spec.badge,
+                                badgeBg = spec.badgeBg,
+                                icon = spec.icon,
+                                testTag = spec.testTag,
+                                onClick = { viewModel.navigateTo(spec.route) }
+                            )
                         }
                     }
                 }
             }
-
-            // Quick Hardware Sections Grid Title
-            item {
-                Text(
-                    text = "TELEMETRY CHANNELS",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.5.sp,
-                    color = InspectorTheme.TextMuted,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-
-            // High Fidelity Navigation Cards List
-            item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // CPU Card
-                    StaggeredFadeInContainer(delayMillis = 50) {
-                        DashboardLinkCard(
-                            title = "Central Processor Unit",
-                            subtitle = cpu.model,
-                            infoText = "Load: ${(cpu.currentLoad * 100).toInt()}% • ${cpu.temperature}",
-                            badge = "${cpu.coreCount} Cores",
-                            badgeBg = InspectorTheme.NeonTeal,
-                            icon = Icons.Default.Home,
-                            testTag = "btn_nav_cpu",
-                            onClick = { viewModel.navigateTo("cpu") }
-                        )
-                    }
- 
-                    // RAM Card
-                    val ramPercent = ((ram.usedBytes.toDouble() / ram.totalBytes.toDouble().coerceAtLeast(1.0)) * 100).toInt()
-                    StaggeredFadeInContainer(delayMillis = 100) {
-                        DashboardLinkCard(
-                            title = "Real-Time RAM Monitor",
-                            subtitle = "Consumed: ${formatBytes(ram.usedBytes)} / ${formatBytes(ram.totalBytes)}",
-                            infoText = "Free: ${formatBytes(ram.freeBytes)} • Live Waveform Telemetry",
-                            badge = "$ramPercent% Consumed",
-                            badgeBg = InspectorTheme.NeonCyan,
-                            icon = Icons.Default.Info,
-                            testTag = "btn_nav_ram",
-                            onClick = { viewModel.navigateTo("ram") }
-                        )
-                    }
- 
-                    // Battery & Phone Temperature Monitor Card
-                    StaggeredFadeInContainer(delayMillis = 150) {
-                        DashboardLinkCard(
-                            title = "Battery & Phone Temperature",
-                            subtitle = "Charge: ${battery.percentage}% • ${battery.chargingStatus}",
-                            infoText = "Phone Temp: ${battery.temperatureCelsius}°C • Core ${battery.healthStatus}",
-                            badge = "${battery.temperatureCelsius}°C Monitor",
-                            badgeBg = if (battery.temperatureCelsius < 38f) InspectorTheme.NeonTeal else InspectorTheme.WarmCoral,
-                            icon = Icons.Default.Warning,
-                            testTag = "btn_nav_battery",
-                            onClick = { viewModel.navigateTo("battery") }
-                        )
-                    }
- 
-                    // Storage Space Card
-                    val storagePercent = ((storage.usedBytes.toDouble() / storage.totalBytes.toDouble()) * 100).toInt()
-                    StaggeredFadeInContainer(delayMillis = 200) {
-                        DashboardLinkCard(
-                            title = "Storage Device",
-                            subtitle = "Total: ${formatBytes(storage.totalBytes)}",
-                            infoText = "Available: ${formatBytes(storage.freeBytes)}",
-                            badge = "$storagePercent% Used",
-                            badgeBg = InspectorTheme.AmberGlow,
-                            icon = Icons.Default.Info,
-                            testTag = "btn_nav_storage",
-                            onClick = { viewModel.navigateTo("storage") }
-                        )
-                    }
- 
-                    // Real-Time Network Status & Speed Check
-                    StaggeredFadeInContainer(delayMillis = 250) {
-                        DashboardLinkCard(
-                            title = "Network & Speed Check",
-                            subtitle = "Speed Test (DL, UL, Ping) • ${network.wifiSsid}",
-                            infoText = "IP: ${network.ipAddress} • Link: ${network.wifiLinkSpeedMbps} Mbps",
-                            badge = "Speed Test",
-                            badgeBg = InspectorTheme.NeonCyan,
-                            icon = WifiIcon,
-                            testTag = "btn_nav_network",
-                            onClick = { viewModel.navigateTo("network") }
-                        )
-                    }
- 
-                    // Sensor Channels
-                    StaggeredFadeInContainer(delayMillis = 300) {
-                        DashboardLinkCard(
-                            title = "Physical Sensors",
-                            subtitle = "${sensors.size} Sensors Present",
-                            infoText = "Streams: Accelerometer, Gyroscope, Magnets...",
-                            badge = "Interactive",
-                            badgeBg = InspectorTheme.NeonCyan,
-                            icon = Icons.Default.PlayArrow,
-                            testTag = "btn_nav_sensors",
-                            onClick = { viewModel.navigateTo("sensors") }
-                        )
-                    }
- 
-                    // Display Information Card
-                    StaggeredFadeInContainer(delayMillis = 350) {
-                        DashboardLinkCard(
-                            title = "Display & Screen",
-                            subtitle = "${display.resolution} Pixel density",
-                            infoText = "Diagonal: ${String.format(Locale.getDefault(), "%.1f\"", display.screenSizeInches)} • Speed: ${display.refreshRate.toInt()} Hz",
-                            badge = "${display.dpi} DPI",
-                            badgeBg = InspectorTheme.NeonTeal,
-                            icon = Icons.Default.Info,
-                            testTag = "btn_nav_display",
-                            onClick = { viewModel.navigateTo("display") }
-                        )
-                    }
-
-                    // Android OS Details Card
-                    val osDetails by viewModel.osDetails.collectAsState()
-                    StaggeredFadeInContainer(delayMillis = 380) {
-                        DashboardLinkCard(
-                            title = "Android Operating System",
-                            subtitle = "${osDetails.androidVersion} • ${osDetails.codeName}",
-                            infoText = "API Level ${osDetails.sdkInt} • Security: ${osDetails.securityPatch}",
-                            badge = osDetails.buildType,
-                            badgeBg = InspectorTheme.NeonCyan,
-                            icon = Icons.Default.Info,
-                            testTag = "btn_nav_os",
-                            onClick = { viewModel.navigateTo("os") }
-                        )
-                    }
- 
-                    // Benchmark Performance Unit
-                    StaggeredFadeInContainer(delayMillis = 400) {
-                        DashboardLinkCard(
-                            title = "Performance Benchmark",
-                            subtitle = "Execute real-time hardware stress checks",
-                            infoText = "Stresses CPU, speed-checks RAM & cache arrays",
-                            badge = "Run Probe",
-                            badgeBg = InspectorTheme.AmberGlow,
-                            icon = Icons.Default.Star,
-                            testTag = "btn_nav_benchmark",
-                            onClick = { viewModel.navigateTo("benchmark") }
-                        )
-                    }
- 
-                    // System & Sensors Diagnostic Tests Card
-                    val passedCount = diagTests.count { it.status == "PASSED" }
-                    val totalCount = diagTests.size
-                    val diagBadge = when (diagState) {
-                        DiagnosticState.IDLE -> "START SCAN"
-                        DiagnosticState.RUNNING -> "TESTING..."
-                        DiagnosticState.FINISHED -> "$passedCount/$totalCount PASSED"
-                    }
-                    val diagBadgeBg = when (diagState) {
-                        DiagnosticState.IDLE -> InspectorTheme.NeonCyan
-                        DiagnosticState.RUNNING -> InspectorTheme.AmberGlow
-                        DiagnosticState.FINISHED -> InspectorTheme.NeonTeal
-                    }
-                    val diagInfoText = when (diagState) {
-                        DiagnosticState.IDLE -> "Verify operational registers & dynamic sensor streams"
-                        DiagnosticState.RUNNING -> "Actively testing device registers & drivers"
-                        DiagnosticState.FINISHED -> "Diagnostics block completed successfully"
-                    }
- 
-                    StaggeredFadeInContainer(delayMillis = 450) {
-                        DashboardLinkCard(
-                            title = "System & Sensors Tests",
-                            subtitle = "Diagnostic suite for all system blocks and hardware",
-                            infoText = diagInfoText,
-                            badge = diagBadge,
-                            badgeBg = diagBadgeBg,
-                            icon = Icons.Default.CheckCircle,
-                            testTag = "btn_nav_system_test",
-                            onClick = { viewModel.navigateTo("system_test") }
-                        )
-                    }
-                }
-            }
-
-            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }
+
+@Composable
+fun QuickVitalTile(
+    label: String,
+    value: String,
+    detail: String,
+    progress: Float,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+        border = BorderStroke(1.dp, InspectorTheme.DividerBg)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 10.sp,
+                    fontFamily = MonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = InspectorTheme.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = value,
+                    fontSize = 16.sp,
+                    fontFamily = DisplayFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp)),
+                color = accent,
+                trackColor = InspectorTheme.DividerBg
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = detail,
+                fontSize = 11.sp,
+                fontFamily = BodyFontFamily,
+                color = InspectorTheme.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @Composable
@@ -975,30 +1108,16 @@ fun DashboardLinkCard(
     infoText: String,
     badge: String,
     badgeBg: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     testTag: String,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed) 0.98f else 1.0f,
+        animationSpec = tween(90),
         label = "clickScale"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "hudGlow")
-    val glowFactor by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glowFactor"
     )
 
     Card(
@@ -1010,36 +1129,34 @@ fun DashboardLinkCard(
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = androidx.compose.foundation.LocalIndication.current,
+                indication = LocalIndication.current,
                 onClick = onClick
             )
-            .testTag(testTag)
-            .drawCyberCorners(badgeBg, glowFactor),
-        shape = RoundedCornerShape(16.dp),
+            .testTag(testTag),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
         border = BorderStroke(1.dp, InspectorTheme.DividerBg)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Elegant leading neon icon container
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(13.dp))
                     .background(badgeBg.copy(alpha = 0.12f))
-                    .border(1.dp, badgeBg.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+                    .border(1.dp, badgeBg.copy(alpha = 0.28f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = badgeBg,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
@@ -1051,52 +1168,55 @@ fun DashboardLinkCard(
                     Text(
                         text = title,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontFamily = DisplayFontFamily,
+                        fontWeight = FontWeight.SemiBold,
                         color = InspectorTheme.TextWhite,
                         modifier = Modifier.weight(1f, fill = false),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    
+
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(badgeBg.copy(alpha = 0.15f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(badgeBg.copy(alpha = 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = badge,
                             fontSize = 10.sp,
+                            fontFamily = MonoFontFamily,
                             color = badgeBg,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
-                
-                Spacer(modifier = Modifier.height(4.dp))
-                
+
+                Spacer(modifier = Modifier.height(3.dp))
+
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
+                    fontFamily = BodyFontFamily,
                     color = InspectorTheme.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                
+
                 Spacer(modifier = Modifier.height(2.dp))
-                
+
                 Text(
                     text = infoText,
                     fontSize = 11.sp,
-                    color = InspectorTheme.TextMuted,
+                    fontFamily = BodyFontFamily,
+                    color = InspectorTheme.TextDark,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            
-            // Standard Right Chevron indicating drill-down navigation
+
             RightChevron(
-                tint = InspectorTheme.TextMuted.copy(alpha = 0.45f),
+                tint = InspectorTheme.TextMuted.copy(alpha = 0.5f),
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -1146,15 +1266,46 @@ fun CpuDetailScreen(viewModel: DeviceViewModel) {
             item {
                 StaggeredFadeInContainer(delayMillis = 120) {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cpu_system_api_specs_card"),
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg)
+                        colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                        border = BorderStroke(1.dp, InspectorTheme.DividerBg)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            DetailRow("Processor Model", cpu.model, highlight = true)
-                            DetailRow("Architecture", cpu.architecture)
-                            DetailRow("Cores Active", "${cpu.coreCount}")
+                            Text(
+                                text = "ANDROID BUILD & CPU TELEMETRY",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = InspectorTheme.NeonCyan
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            DetailRow("SoC / Processor Model", cpu.model, highlight = true)
+                            DetailRow("SoC Manufacturer", cpu.socManufacturer)
+                            DetailRow("Instruction Set", "${cpu.architecture} (${if (cpu.is64Bit) "64-bit" else "32-bit"})")
+                            if (cpu.supportedAbis.isNotEmpty()) {
+                                DetailRow("Supported ABIs", cpu.supportedAbis.joinToString(", "))
+                            }
+                            DetailRow("Cores (Online / Total)", "${cpu.onlineCoreCount} / ${cpu.coreCount}")
+                            if (cpu.governor != "N/A") {
+                                DetailRow("CPU Governor", cpu.governor, valueColor = InspectorTheme.NeonTeal)
+                            }
+                            if (cpu.maxFrequencyMhz > 0L) {
+                                DetailRow(
+                                    "Frequency Range",
+                                    "${cpu.minFrequencyMhz} – ${cpu.maxFrequencyMhz} MHz"
+                                )
+                            }
                             DetailRow("Operating Temp", cpu.temperature, valueColor = InspectorTheme.WarmCoral)
+                            DetailRow(
+                                "Thermal Status (PowerMgr)",
+                                cpu.thermalStatus,
+                                valueColor = if (cpu.thermalStatus.startsWith("Normal")) InspectorTheme.NeonTeal else InspectorTheme.AmberGlow
+                            )
+                            DetailRow("App Process CPU Time", "${cpu.processCpuTimeMs} ms")
+                            DetailRow("Kernel Clock Ticks", "${cpu.clockTicksHz} Hz")
                         }
                     }
                 }
@@ -1189,7 +1340,10 @@ fun CpuDetailScreen(viewModel: DeviceViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Box(
                                         modifier = Modifier
                                             .size(34.dp)
@@ -1218,7 +1372,7 @@ fun CpuDetailScreen(viewModel: DeviceViewModel) {
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
-                                    color = if (freq == "Sleeping") InspectorTheme.TextDark else InspectorTheme.TextWhite
+                                    color = if (freq == "Offline" || freq == "Kernel Restricted") InspectorTheme.TextMuted else InspectorTheme.TextWhite
                                 )
                             }
                         }
@@ -1287,18 +1441,20 @@ fun RamDetailScreen(viewModel: DeviceViewModel) {
             item {
                 StaggeredFadeInContainer(delayMillis = 160) {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ram_system_api_specs_card"),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
                         border = BorderStroke(1.dp, InspectorTheme.DividerBg)
                     ) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Text(
-                                text = "RAM MEMORY SPECIFICATIONS",
+                                text = "ACTIVITYMANAGER & HEAP SPECIFICATIONS",
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
-                                color = InspectorTheme.TextMuted
+                                color = InspectorTheme.NeonCyan
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             DetailRow("Total RAM Capacity", formatBytes(ram.totalBytes), highlight = true)
@@ -1307,6 +1463,19 @@ fun RamDetailScreen(viewModel: DeviceViewModel) {
                             DetailRow("Low Memory Warning Flag", if (ram.isLowMemory) "ACTIVE WARNING" else "NORMAL (SAFE)", valueColor = if (ram.isLowMemory) InspectorTheme.WarmCoral else InspectorTheme.NeonTeal)
                             if (ram.thresholdBytes > 0) {
                                 DetailRow("Low Memory Threshold", formatBytes(ram.thresholdBytes), valueColor = InspectorTheme.AmberGlow)
+                            }
+                            if (ram.memoryClassMb > 0) {
+                                DetailRow("App Heap Limit (Normal / Large)", "${ram.memoryClassMb} MB / ${ram.largeMemoryClassMb} MB")
+                            }
+                            DetailRow("Low-RAM Device Profile", if (ram.isLowRamDevice) "Yes (Android Go)" else "Standard")
+                            DetailRow("App JVM Heap Used / Max", "${formatBytes(ram.appHeapUsedBytes)} / ${formatBytes(ram.appHeapMaxBytes)}")
+                            DetailRow("Native Heap Allocated", formatBytes(ram.nativeHeapAllocatedBytes))
+                            if (ram.cachedKernelBytes > 0L) {
+                                DetailRow("Kernel Page Cache & Buffers", formatBytes(ram.cachedKernelBytes))
+                            }
+                            if (ram.swapTotalBytes > 0L) {
+                                val swapUsed = (ram.swapTotalBytes - ram.swapFreeBytes).coerceAtLeast(0L)
+                                DetailRow("ZRAM / Swap Used", "${formatBytes(swapUsed)} / ${formatBytes(ram.swapTotalBytes)}")
                             }
                         }
                     }
@@ -1360,9 +1529,19 @@ fun RamDetailScreen(viewModel: DeviceViewModel) {
 
 // ================= BATTERY OVERVIEW SCREEN =================
 
+fun formatTemperature(tempC: Float, useFahrenheit: Boolean): String {
+    return if (useFahrenheit) {
+        val tempF = (tempC * 9f / 5f) + 32f
+        String.format(Locale.getDefault(), "%.1f °F", tempF)
+    } else {
+        String.format(Locale.getDefault(), "%.1f °C", tempC)
+    }
+}
+
 @Composable
 fun BatteryDetailScreen(viewModel: DeviceViewModel) {
     val battery by viewModel.batteryInfo.collectAsState()
+    val sessionStats by viewModel.batterySessionStats.collectAsState()
     val thermalZones by viewModel.thermalZones.collectAsState()
     val tempHistory by viewModel.tempHistory.collectAsState()
     val isScanning by viewModel.isThermalScanning.collectAsState()
@@ -1374,10 +1553,11 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
     val coolingStage by viewModel.coolingStage.collectAsState()
     val tempDropAmount by viewModel.tempDropAmount.collectAsState()
     val initialPeakTemp by viewModel.initialPeakTemp.collectAsState()
+    val useF = sessionStats.useFahrenheit
 
     Scaffold(
         topBar = {
-            SubScreenTopBar("Battery 1 • Power & Lab", onBack = { viewModel.navigateBack() })
+            SubScreenTopBar("Battery & Thermal Lab", onBack = { viewModel.navigateBack() })
         },
         containerColor = InspectorTheme.DarkBg
     ) { innerPadding ->
@@ -1385,18 +1565,414 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            item { Spacer(modifier = Modifier.height(4.dp)) }
-
             // Graphic Custom Battery Drawing
             item {
                 BatteryVisualIndicator(
                     percentage = battery.percentage,
-                    statusText = battery.chargingStatus
+                    statusText = "${battery.chargingStatus} • ${battery.chargingSpeedTier}"
                 )
+            }
+
+            // BATTERY & THERMAL OPTIONS CONTROL BAR (°C/°F, Charge Target Alert, Reset Session)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("battery_options_bar"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                    border = BorderStroke(1.dp, InspectorTheme.DividerBg)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "POWER & THERMAL OPTIONS",
+                                fontSize = 11.sp,
+                                fontFamily = MonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = InspectorTheme.NeonCyan,
+                                letterSpacing = 1.sp
+                            )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { viewModel.toggleTemperatureUnit() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("btn_toggle_temp_unit"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    border = BorderStroke(1.dp, InspectorTheme.NeonCyan.copy(alpha = 0.5f))
+                                ) {
+                                    Text(
+                                        text = if (useF) "UNIT: °F" else "UNIT: °C",
+                                        fontSize = 11.sp,
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InspectorTheme.NeonCyan
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { viewModel.resetBatterySession() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("btn_reset_battery_session"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    border = BorderStroke(1.dp, InspectorTheme.DividerBg)
+                                ) {
+                                    Text(
+                                        text = "RESET SESSION",
+                                        fontSize = 11.sp,
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InspectorTheme.TextMuted
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "CHARGE LIMIT ALERT TARGET (${sessionStats.chargeAlertLimitPct}%)",
+                            fontSize = 10.sp,
+                            fontFamily = MonoFontFamily,
+                            color = InspectorTheme.TextMuted
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(80, 85, 90, 100).forEach { target ->
+                                val selected = sessionStats.chargeAlertLimitPct == target
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { viewModel.setChargeLimitTarget(target) }
+                                        .testTag("btn_charge_limit_$target"),
+                                    color = if (selected) InspectorTheme.NeonTeal.copy(alpha = 0.16f) else InspectorTheme.SurfaceElevated,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, if (selected) InspectorTheme.NeonTeal else InspectorTheme.DividerBg)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "$target%",
+                                            fontSize = 12.sp,
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) InspectorTheme.NeonTeal else InspectorTheme.TextMuted
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (battery.isPluggedIn && sessionStats.chargeAlertLimitPct < 100 && battery.percentage >= sessionStats.chargeAlertLimitPct) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(InspectorTheme.AmberGlow.copy(alpha = 0.14f))
+                                    .border(1.dp, InspectorTheme.AmberGlow.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "Charge Target Reached: ${battery.percentage}% >= ${sessionStats.chargeAlertLimitPct}% limit. Unplug to preserve cell health.",
+                                    fontSize = 11.sp,
+                                    fontFamily = BodyFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InspectorTheme.AmberGlow
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // POWER FLOW PORTS CARD: CURRENT INCOMING VS CURRENT OUTGOING
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("battery_current_io_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                    border = BorderStroke(1.dp, if (battery.isPluggedIn) InspectorTheme.NeonTeal.copy(alpha = 0.45f) else InspectorTheme.WarmCoral.copy(alpha = 0.35f))
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "CURRENT IN & OUT PORTS",
+                                fontSize = 11.sp,
+                                fontFamily = MonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = InspectorTheme.TextMuted,
+                                letterSpacing = 1.sp
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background((if (battery.isPluggedIn) InspectorTheme.NeonTeal else InspectorTheme.WarmCoral).copy(alpha = 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = battery.chargingSpeedTier,
+                                    fontSize = 10.sp,
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (battery.isPluggedIn) InspectorTheme.NeonTeal else InspectorTheme.WarmCoral
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Port 1: Current Incoming
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(InspectorTheme.SurfaceElevated)
+                                    .border(
+                                        1.dp,
+                                        if (battery.incomingCurrentMa > 0) InspectorTheme.NeonTeal.copy(alpha = 0.45f) else InspectorTheme.DividerBg,
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    text = "PORT IN • CHARGING",
+                                    fontSize = 9.sp,
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InspectorTheme.NeonTeal
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "+${battery.incomingCurrentMa} mA",
+                                    fontSize = 20.sp,
+                                    fontFamily = DisplayFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (battery.incomingCurrentMa > 0) InspectorTheme.NeonTeal else InspectorTheme.TextMuted
+                                )
+                                Text(
+                                    text = String.format(Locale.getDefault(), "+%.2f W • Peak +%d mA", battery.incomingWatts, sessionStats.peakIncomingMa),
+                                    fontSize = 11.sp,
+                                    fontFamily = MonoFontFamily,
+                                    color = InspectorTheme.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            // Port 2: Current Outgoing
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(InspectorTheme.SurfaceElevated)
+                                    .border(
+                                        1.dp,
+                                        if (battery.outgoingCurrentMa > 0) InspectorTheme.WarmCoral.copy(alpha = 0.45f) else InspectorTheme.DividerBg,
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    text = "PORT OUT • DRAIN",
+                                    fontSize = 9.sp,
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InspectorTheme.WarmCoral
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "-${battery.outgoingCurrentMa} mA",
+                                    fontSize = 20.sp,
+                                    fontFamily = DisplayFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (battery.outgoingCurrentMa > 0) InspectorTheme.WarmCoral else InspectorTheme.TextMuted
+                                )
+                                Text(
+                                    text = String.format(Locale.getDefault(), "-%.2f W • Peak -%d mA", battery.outgoingWatts, sessionStats.peakOutgoingMa),
+                                    fontSize = 11.sp,
+                                    fontFamily = MonoFontFamily,
+                                    color = InspectorTheme.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val totalMag = (battery.incomingCurrentMa + battery.outgoingCurrentMa).coerceAtLeast(1)
+                        val inShare = (battery.incomingCurrentMa.toFloat() / totalMag.toFloat()).coerceIn(0f, 1f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(InspectorTheme.DividerBg)
+                        ) {
+                            if (inShare > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .weight(inShare.coerceAtLeast(0.01f))
+                                        .background(InspectorTheme.NeonTeal)
+                                )
+                            }
+                            if (1f - inShare > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .weight((1f - inShare).coerceAtLeast(0.01f))
+                                        .background(InspectorTheme.WarmCoral)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // CHARGE PERCENT & DRAIN PERCENT LIVE RATES + SESSION ACCUMULATOR
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("battery_charge_drain_percent_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                    border = BorderStroke(1.dp, InspectorTheme.DividerBg)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "CHARGE % & DRAIN % TELEMETRY",
+                            fontSize = 11.sp,
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = InspectorTheme.NeonCyan,
+                            letterSpacing = 1.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(InspectorTheme.SurfaceElevated)
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "CHARGE RATE", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                Text(
+                                    text = String.format(Locale.getDefault(), "+%.1f%%/hr", battery.chargePercentPerHour),
+                                    fontSize = 17.sp,
+                                    fontFamily = DisplayFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InspectorTheme.NeonTeal
+                                )
+                                Text(
+                                    text = "+${battery.incomingCurrentMa} mAh/hr",
+                                    fontSize = 11.sp,
+                                    fontFamily = MonoFontFamily,
+                                    color = InspectorTheme.TextMuted
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text(text = "DRAIN RATE", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                Text(
+                                    text = String.format(Locale.getDefault(), "-%.1f%%/hr", battery.drainPercentPerHour),
+                                    fontSize = 17.sp,
+                                    fontFamily = DisplayFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InspectorTheme.WarmCoral
+                                )
+                                Text(
+                                    text = "-${battery.outgoingCurrentMa} mAh/hr",
+                                    fontSize = 11.sp,
+                                    fontFamily = MonoFontFamily,
+                                    color = InspectorTheme.TextMuted
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(InspectorTheme.SurfaceElevated)
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "SESSION CHARGED %", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                Text(
+                                    text = String.format(Locale.getDefault(), "+%.2f%%", sessionStats.sessionChargedPercent),
+                                    fontSize = 16.sp,
+                                    fontFamily = DisplayFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InspectorTheme.NeonTeal
+                                )
+                                Text(
+                                    text = String.format(Locale.getDefault(), "+%.1f mAh gained", sessionStats.sessionChargedMah),
+                                    fontSize = 11.sp,
+                                    fontFamily = MonoFontFamily,
+                                    color = InspectorTheme.TextMuted
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text(text = "SESSION DRAINED %", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                Text(
+                                    text = String.format(Locale.getDefault(), "-%.2f%%", sessionStats.sessionDrainedPercent),
+                                    fontSize = 16.sp,
+                                    fontFamily = DisplayFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InspectorTheme.WarmCoral
+                                )
+                                Text(
+                                    text = String.format(Locale.getDefault(), "-%.1f mAh used", sessionStats.sessionDrainedMah),
+                                    fontSize = 11.sp,
+                                    fontFamily = MonoFontFamily,
+                                    color = InspectorTheme.TextMuted
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        DetailRow("Session Start Level", "${sessionStats.sessionStartPercentage}% (Now ${battery.percentage}%)")
+                        DetailRow("Charge Needed to 100%", "${100 - battery.percentage}% (${String.format(Locale.getDefault(), "%.0f mAh", battery.chargeNeededToFullMah)})", valueColor = InspectorTheme.NeonCyan)
+                    }
+                }
             }
 
             // BATTERY 1 HERO TIME & RATE ESTIMATE BANNER
@@ -1405,11 +1981,10 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .drawCyberCorners(accentColor, 0.9f)
                         .testTag("battery_1_time_banner_card"),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
-                    border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.5f))
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
                 ) {
                     Column(
                         modifier = Modifier
@@ -1423,18 +1998,19 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(accentColor.copy(alpha = 0.15f))
+                                        .background(accentColor.copy(alpha = 0.14f))
                                         .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (battery.isPluggedIn) Icons.Default.PlayArrow else Icons.Default.Info,
+                                        imageVector = BatteryCellIcon,
                                         contentDescription = null,
                                         tint = accentColor,
                                         modifier = Modifier.size(20.dp)
@@ -1442,9 +2018,9 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 }
                                 Column {
                                     Text(
-                                        text = "BATTERY ESTIMATED DURATION",
+                                        text = "EXPECTED BATTERY TIMING",
                                         fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = MonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         color = InspectorTheme.TextMuted,
                                         letterSpacing = 0.5.sp
@@ -1452,7 +2028,8 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                     Text(
                                         text = battery.expectedTimeRemainingStr,
                                         fontSize = 16.sp,
-                                        fontWeight = FontWeight.Black,
+                                        fontFamily = DisplayFontFamily,
+                                        fontWeight = FontWeight.Bold,
                                         color = InspectorTheme.TextWhite
                                     )
                                 }
@@ -1466,9 +2043,9 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (battery.isPluggedIn) "+${battery.currentAmperageMa} mA" else "${battery.currentAmperageMa} mA",
-                                    fontSize = 13.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    text = String.format(Locale.getDefault(), "%+d mA", battery.currentAmperageMa),
+                                    fontSize = 12.sp,
+                                    fontFamily = MonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = accentColor
                                 )
@@ -1477,41 +2054,43 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Rate Breakdown Metrics Row (%/hr, mAh/hr, Watts)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(InspectorTheme.DarkBg.copy(alpha = 0.6f))
+                                .background(InspectorTheme.SurfaceElevated)
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "RATE (%/HR)", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
+                                Text(text = "NET RATE (%/HR)", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
                                 Text(
                                     text = String.format(Locale.getDefault(), "%+.1f%%/h", battery.chargeRatePercentPerHour),
                                     fontSize = 14.sp,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = if (battery.chargeRatePercentPerHour >= 0) InspectorTheme.NeonTeal else InspectorTheme.WarmCoral
                                 )
                             }
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "RATE (MAH/HR)", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
+                                Text(text = "RATE (MAH/HR)", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
                                 Text(
                                     text = String.format(Locale.getDefault(), "%+.0f mAh/h", battery.chargeRateMahPerHour),
                                     fontSize = 14.sp,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = InspectorTheme.NeonCyan
                                 )
                             }
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "POWER (W)", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
+                                Text(text = "POWER (W)", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
                                 Text(
                                     text = String.format(Locale.getDefault(), "%.2f W", battery.wattageWatts),
                                     fontSize = 14.sp,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = InspectorTheme.AmberGlow
                                 )
@@ -1558,24 +2137,25 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 Text(
                                     text = "THERMAL CORE",
                                     fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = MonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = InspectorTheme.TextMuted
                                 )
                             }
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = String.format(Locale.getDefault(), "%.1f °C", battery.temperatureCelsius),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
+                                text = formatTemperature(battery.temperatureCelsius, useF),
+                                fontSize = 19.sp,
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.Bold,
                                 color = InspectorTheme.TextWhite
                             )
                             Text(
-                                text = String.format(Locale.getDefault(), "%.1f °F", battery.temperatureFahrenheit),
+                                text = formatTemperature(battery.temperatureCelsius, !useF),
                                 fontSize = 11.sp,
                                 color = InspectorTheme.TextMuted,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = MonoFontFamily
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             val progress = (battery.temperatureCelsius / 60f).coerceIn(0f, 1f)
@@ -1589,7 +2169,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                     .fillMaxWidth()
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(InspectorTheme.DividerBg.copy(alpha = 0.4f))
+                                    .background(InspectorTheme.DividerBg.copy(alpha = 0.5f))
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1633,23 +2213,25 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 Text(
                                     text = "HEALTH RETENTION",
                                     fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = MonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = InspectorTheme.TextMuted
                                 )
                             }
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "${battery.healthEstimate}%",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
+                                fontSize = 19.sp,
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.Bold,
                                 color = InspectorTheme.TextWhite
                             )
                             Text(
                                 text = battery.healthStatus.uppercase(Locale.getDefault()),
                                 fontSize = 11.sp,
                                 color = InspectorTheme.NeonTeal,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = MonoFontFamily
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Box(
@@ -1657,7 +2239,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                     .fillMaxWidth()
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(InspectorTheme.DividerBg.copy(alpha = 0.4f))
+                                    .background(InspectorTheme.DividerBg.copy(alpha = 0.5f))
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1672,12 +2254,11 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                 }
             }
 
-            // DETAILED BATTERY 1 SPECIFICATIONS CARDS
             // Section 1: Charging & Plugged Details
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
                     border = BorderStroke(1.dp, InspectorTheme.DividerBg)
                 ) {
@@ -1686,7 +2267,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                             text = "CHARGING & POWER SOURCE",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = MonoFontFamily,
                             color = InspectorTheme.NeonCyan,
                             letterSpacing = 1.sp
                         )
@@ -1703,7 +2284,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
                     border = BorderStroke(1.dp, InspectorTheme.DividerBg)
                 ) {
@@ -1712,13 +2293,13 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                             text = "ELECTRICAL PARAMETERS",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = MonoFontFamily,
                             color = InspectorTheme.AmberGlow,
                             letterSpacing = 1.sp
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         DetailRow("Terminal Voltage", String.format(Locale.getDefault(), "%.3f V (%d mV)", battery.voltageVolts, battery.voltageMillivolts), highlight = true)
-                        DetailRow("Amperage (Current)", String.format(Locale.getDefault(), "%+d mA", battery.currentAmperageMa), valueColor = if (battery.currentAmperageMa >= 0) InspectorTheme.NeonTeal else InspectorTheme.WarmCoral)
+                        DetailRow("Net Amperage (Current)", String.format(Locale.getDefault(), "%+d mA", battery.currentAmperageMa), valueColor = if (battery.currentAmperageMa >= 0) InspectorTheme.NeonTeal else InspectorTheme.WarmCoral)
                         DetailRow("Average Amperage", String.format(Locale.getDefault(), "%+d mA", battery.averageAmperageMa))
                         DetailRow("Calculated Power Draw", String.format(Locale.getDefault(), "%.2f Watts", battery.wattageWatts), valueColor = InspectorTheme.AmberGlow)
                     }
@@ -1729,7 +2310,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
                     border = BorderStroke(1.dp, InspectorTheme.DividerBg)
                 ) {
@@ -1738,7 +2319,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                             text = "CELL CAPACITY & ENERGY DRAIN",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = MonoFontFamily,
                             color = InspectorTheme.NeonTeal,
                             letterSpacing = 1.sp
                         )
@@ -1756,7 +2337,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
                     border = BorderStroke(1.dp, InspectorTheme.DividerBg)
                 ) {
@@ -1765,7 +2346,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                             text = "HEALTH & CHEMISTRY",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = MonoFontFamily,
                             color = InspectorTheme.TextMuted,
                             letterSpacing = 1.sp
                         )
@@ -1773,7 +2354,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                         DetailRow("Health Retention Rate", "${battery.healthEstimate}%", highlight = true)
                         DetailRow("Battery Health Status", battery.healthStatus, valueColor = InspectorTheme.NeonTeal)
                         DetailRow("Cell Technology", battery.technology)
-                        DetailRow("Battery Temperature", String.format(Locale.getDefault(), "%.1f °C (%.1f °F)", battery.temperatureCelsius, battery.temperatureFahrenheit), valueColor = InspectorTheme.WarmCoral)
+                        DetailRow("Battery Temperature", "${formatTemperature(battery.temperatureCelsius, useF)} (${formatTemperature(battery.temperatureCelsius, !useF)})", valueColor = InspectorTheme.WarmCoral)
                         DetailRow("System Thermal Zone State", thermalZones.thermalState, valueColor = InspectorTheme.NeonTeal)
                     }
                 }
@@ -1791,11 +2372,10 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .drawCyberCorners(stateColor, 0.8f)
                         .testTag("phone_temperature_monitor_card"),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
-                    border = BorderStroke(1.5.dp, stateColor.copy(alpha = 0.5f))
+                    border = BorderStroke(1.dp, stateColor.copy(alpha = 0.45f))
                 ) {
                     Column(
                         modifier = Modifier
@@ -1809,7 +2389,8 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1830,7 +2411,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                     Text(
                                         text = "PHONE THERMAL ZONE MONITOR",
                                         fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = MonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         color = InspectorTheme.TextMuted,
                                         letterSpacing = 0.5.sp
@@ -1838,6 +2419,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                     Text(
                                         text = "CORE THERMAL: ${thermalZones.thermalState}",
                                         fontSize = 14.sp,
+                                        fontFamily = DisplayFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         color = stateColor
                                     )
@@ -1851,9 +2433,9 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = String.format(Locale.getDefault(), "%.1f°C", thermalZones.batteryTempC),
+                                    text = formatTemperature(thermalZones.batteryTempC, useF),
                                     fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = MonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = stateColor
                                 )
@@ -1862,22 +2444,21 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Multi-zone thermal readout grid
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(horizontalAlignment = Alignment.Start) {
-                                Text(text = "BATTERY CELL", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
-                                Text(text = String.format(Locale.getDefault(), "%.1f °C", thermalZones.batteryTempC), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InspectorTheme.TextWhite)
+                                Text(text = "BATTERY CELL", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                Text(text = formatTemperature(thermalZones.batteryTempC, useF), fontSize = 14.sp, fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, color = InspectorTheme.TextWhite)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "CPU / SOC CORE", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
-                                Text(text = String.format(Locale.getDefault(), "%.1f °C", thermalZones.cpuTempC), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InspectorTheme.AmberGlow)
+                                Text(text = "CPU / SOC CORE", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                Text(text = formatTemperature(thermalZones.cpuTempC, useF), fontSize = 14.sp, fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, color = InspectorTheme.AmberGlow)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(text = "BOARD / AMBIENT", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
-                                Text(text = String.format(Locale.getDefault(), "%.1f °C", thermalZones.boardTempC), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InspectorTheme.NeonCyan)
+                                Text(text = "BOARD / AMBIENT", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                Text(text = formatTemperature(thermalZones.boardTempC, useF), fontSize = 14.sp, fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, color = InspectorTheme.NeonCyan)
                             }
                         }
                     }
@@ -1886,7 +2467,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
 
             // REAL-TIME THERMAL OSCILLOSCOPE GRAPH
             item {
-                RealtimeThermalGraph(tempHistory = tempHistory)
+                RealtimeThermalGraph(tempHistory = tempHistory, useFahrenheit = useF)
             }
 
             // REAL-TIME TEMPERATURE DROP CONTROLLER CARD
@@ -1894,11 +2475,10 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .drawCyberCorners(InspectorTheme.NeonTeal, 0.9f)
                         .testTag("temp_drop_controller_card"),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
-                    border = BorderStroke(1.5.dp, if (isCoolingDown) InspectorTheme.NeonTeal else InspectorTheme.DividerBg)
+                    border = BorderStroke(1.dp, if (isCoolingDown) InspectorTheme.NeonTeal else InspectorTheme.DividerBg)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1912,13 +2492,14 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(InspectorTheme.NeonTeal.copy(alpha = 0.15f))
+                                        .background(InspectorTheme.NeonTeal.copy(alpha = 0.14f))
                                         .border(1.dp, InspectorTheme.NeonTeal.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1932,15 +2513,16 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 Column {
                                     Text(
                                         text = "REAL-TIME TEMPERATURE DROP",
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.sp,
+                                        fontFamily = MonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         color = InspectorTheme.TextMuted,
                                         letterSpacing = 0.5.sp
                                     )
                                     Text(
-                                        text = if (isCoolingDown) "ACTIVE COOLING IN PROGRESS" else "REAL-TIME THERMAL DISSIPATION",
+                                        text = if (isCoolingDown) "ACTIVE COOLING IN PROGRESS" else "THERMAL DISSIPATION ENGINE",
                                         fontSize = 13.sp,
+                                        fontFamily = DisplayFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isCoolingDown) InspectorTheme.NeonTeal else InspectorTheme.TextWhite
                                     )
@@ -1951,15 +2533,17 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(InspectorTheme.NeonTeal.copy(alpha = 0.2f))
+                                        .background(InspectorTheme.NeonTeal.copy(alpha = 0.18f))
                                         .border(1.dp, InspectorTheme.NeonTeal, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
+                                    val dropVal = if (useF) tempDropAmount * 9f / 5f else tempDropAmount
+                                    val unitStr = if (useF) "°F" else "°C"
                                     Text(
-                                        text = String.format(Locale.getDefault(), "▼ -%.1f°C", tempDropAmount),
-                                        fontSize = 13.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Black,
+                                        text = String.format(Locale.getDefault(), "-%.1f%s", dropVal, unitStr),
+                                        fontSize = 12.sp,
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
                                         color = InspectorTheme.NeonTeal
                                     )
                                 }
@@ -1972,16 +2556,17 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(InspectorTheme.DarkBg.copy(alpha = 0.6f))
+                                .background(InspectorTheme.SurfaceElevated)
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "PEAK TEMP", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
+                                Text(text = "PEAK TEMP", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
                                 Text(
-                                    text = if (initialPeakTemp > 0f) String.format(Locale.getDefault(), "%.1f°C", initialPeakTemp) else String.format(Locale.getDefault(), "%.1f°C", battery.temperatureCelsius),
-                                    fontSize = 15.sp,
+                                    text = formatTemperature(if (initialPeakTemp > 0f) initialPeakTemp else battery.temperatureCelsius, useF),
+                                    fontSize = 14.sp,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = InspectorTheme.WarmCoral
                                 )
@@ -1991,24 +2576,28 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Drop Indicator",
                                 tint = InspectorTheme.NeonTeal,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "CURRENT TEMP", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
+                                Text(text = "CURRENT TEMP", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
                                 Text(
-                                    text = String.format(Locale.getDefault(), "%.1f°C", battery.temperatureCelsius),
-                                    fontSize = 15.sp,
+                                    text = formatTemperature(battery.temperatureCelsius, useF),
+                                    fontSize = 14.sp,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = InspectorTheme.NeonCyan
                                 )
                             }
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "DROP DELTA", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = InspectorTheme.TextMuted)
+                                Text(text = "DROP DELTA", fontSize = 9.sp, fontFamily = MonoFontFamily, color = InspectorTheme.TextMuted)
+                                val dropVal = if (useF) tempDropAmount * 9f / 5f else tempDropAmount
+                                val unitStr = if (useF) "°F" else "°C"
                                 Text(
-                                    text = String.format(Locale.getDefault(), "-%.1f°C", tempDropAmount),
-                                    fontSize = 15.sp,
+                                    text = String.format(Locale.getDefault(), "-%.1f%s", dropVal, unitStr),
+                                    fontSize = 14.sp,
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     color = InspectorTheme.NeonTeal
                                 )
@@ -2021,13 +2610,13 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                             Text(
                                 text = coolingStage,
                                 fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = MonoFontFamily,
                                 color = InspectorTheme.NeonTeal,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             LinearProgressIndicator(
-                                progress = coolingProgress,
+                                progress = { coolingProgress },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(8.dp)
@@ -2043,7 +2632,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                             enabled = !isCoolingDown,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("btn_trigger_temp_drop"),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -2059,7 +2648,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 Text(
                                     text = if (isCoolingDown) "COOLING DOWN IN PROGRESS..." else "TRIGGER REAL-TIME TEMP DROP",
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = MonoFontFamily,
                                     fontSize = 12.sp
                                 )
                             }
@@ -2072,7 +2661,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
                     border = BorderStroke(1.dp, InspectorTheme.DividerBg)
                 ) {
@@ -2089,7 +2678,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .testTag("btn_run_thermal_diagnostic"),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = InspectorTheme.NeonCyan,
                                 contentColor = InspectorTheme.DarkBg
@@ -2103,7 +2692,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 Text(
                                     text = if (isScanning) "SCANNING THERMAL ZONES..." else "RUN THERMAL & BATTERY DIAGNOSTIC",
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = MonoFontFamily,
                                     fontSize = 12.sp
                                 )
                             }
@@ -2112,7 +2701,7 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                         if (isScanning) {
                             Spacer(modifier = Modifier.height(12.dp))
                             LinearProgressIndicator(
-                                progress = scanProgress,
+                                progress = { scanProgress },
                                 modifier = Modifier.fillMaxWidth(),
                                 color = InspectorTheme.NeonCyan,
                                 trackColor = InspectorTheme.DividerBg
@@ -2129,14 +2718,14 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                                 Text(
                                     text = "THERMAL EFFICIENCY RATING",
                                     fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = MonoFontFamily,
                                     color = InspectorTheme.TextMuted
                                 )
                                 Text(
                                     text = "$thermalScore / 100 EXCELLENT",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = MonoFontFamily,
                                     color = InspectorTheme.NeonTeal
                                 )
                             }
@@ -2144,14 +2733,12 @@ fun BatteryDetailScreen(viewModel: DeviceViewModel) {
                     }
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }
 
 @Composable
-fun RealtimeThermalGraph(tempHistory: List<Float>) {
+fun RealtimeThermalGraph(tempHistory: List<Float>, useFahrenheit: Boolean = false) {
     val history = if (tempHistory.isEmpty()) listOf(32f) else tempHistory
     val minTemp = (history.minOrNull() ?: 30f) - 1.5f
     val maxTemp = (history.maxOrNull() ?: 40f) + 1.5f
@@ -2163,13 +2750,13 @@ fun RealtimeThermalGraph(tempHistory: List<Float>) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(130.dp)
+            .height(132.dp)
             .testTag("realtime_thermal_graph_card"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
         border = BorderStroke(1.dp, InspectorTheme.DividerBg)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2178,14 +2765,14 @@ fun RealtimeThermalGraph(tempHistory: List<Float>) {
                 Text(
                     text = "LIVE THERMAL WAVEFORM",
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = MonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = InspectorTheme.TextMuted
                 )
                 Text(
-                    text = String.format(Locale.getDefault(), "CURRENT: %.1f°C", history.last()),
+                    text = "CURRENT: ${formatTemperature(history.last(), useFahrenheit)}",
                     fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = MonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = InspectorTheme.NeonCyan
                 )
@@ -2195,12 +2782,11 @@ fun RealtimeThermalGraph(tempHistory: List<Float>) {
                 val w = size.width
                 val h = size.height
 
-                // Draw background grid lines
                 val gridLines = 3
                 for (i in 0..gridLines) {
                     val y = h * (i.toFloat() / gridLines)
                     drawLine(
-                        color = dividerColor.copy(alpha = 0.3f),
+                        color = dividerColor.copy(alpha = 0.45f),
                         start = Offset(0f, y),
                         end = Offset(w, y),
                         strokeWidth = 1f
@@ -2214,7 +2800,6 @@ fun RealtimeThermalGraph(tempHistory: List<Float>) {
                         Offset(x, y)
                     }
 
-                    // Draw line segments
                     for (i in 0 until points.size - 1) {
                         drawLine(
                             color = neonColor,
@@ -2225,7 +2810,6 @@ fun RealtimeThermalGraph(tempHistory: List<Float>) {
                         )
                     }
 
-                    // Draw glowing dots at key vertices
                     points.forEach { pt ->
                         drawCircle(
                             color = neonColor,
@@ -2554,10 +3138,14 @@ fun RealtimeRamMonitorCard(
             )
             Spacer(modifier = Modifier.height(6.dp))
 
-            val systemPct = 0.22f
-            val appsPct = (ramPercent - 0.22f - 0.10f).coerceAtLeast(0.15f)
-            val cachedPct = 0.10f
-            val freePct = (1f - (systemPct + appsPct + cachedPct)).coerceAtLeast(0.05f)
+            val totalBytesF = ram.totalBytes.toFloat().coerceAtLeast(1f)
+            val cachedRatio = if (ram.cachedKernelBytes > 0L) {
+                (ram.cachedKernelBytes.toFloat() / totalBytesF).coerceIn(0.02f, 0.45f)
+            } else {
+                0f
+            }
+            val freeRatio = (ram.freeBytes.toFloat() / totalBytesF).coerceIn(0.02f, 0.95f)
+            val activeRatio = (1f - freeRatio - cachedRatio).coerceAtLeast(0.02f)
 
             Row(
                 modifier = Modifier
@@ -2566,10 +3154,11 @@ fun RealtimeRamMonitorCard(
                     .clip(RoundedCornerShape(5.dp))
                     .background(InspectorTheme.DarkBg)
             ) {
-                Box(modifier = Modifier.fillMaxHeight().weight(systemPct).background(InspectorTheme.AmberGlow))
-                Box(modifier = Modifier.fillMaxHeight().weight(appsPct).background(InspectorTheme.NeonCyan))
-                Box(modifier = Modifier.fillMaxHeight().weight(cachedPct).background(InspectorTheme.NeonBlue))
-                Box(modifier = Modifier.fillMaxHeight().weight(freePct).background(InspectorTheme.NeonTeal))
+                Box(modifier = Modifier.fillMaxHeight().weight(activeRatio).background(InspectorTheme.NeonCyan))
+                if (cachedRatio > 0f) {
+                    Box(modifier = Modifier.fillMaxHeight().weight(cachedRatio).background(InspectorTheme.NeonBlue))
+                }
+                Box(modifier = Modifier.fillMaxHeight().weight(freeRatio).background(InspectorTheme.NeonTeal))
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -2578,10 +3167,11 @@ fun RealtimeRamMonitorCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                RamBreakdownLegend(label = "OS Kernel", color = InspectorTheme.AmberGlow, valStr = "22%")
-                RamBreakdownLegend(label = "Active Apps", color = InspectorTheme.NeonCyan, valStr = "${(appsPct * 100).toInt()}%")
-                RamBreakdownLegend(label = "Cached", color = InspectorTheme.NeonBlue, valStr = "10%")
-                RamBreakdownLegend(label = "Free RAM", color = InspectorTheme.NeonTeal, valStr = "${(freePct * 100).toInt()}%")
+                RamBreakdownLegend(label = "Active", color = InspectorTheme.NeonCyan, valStr = "${(activeRatio * 100).toInt()}%")
+                if (cachedRatio > 0f) {
+                    RamBreakdownLegend(label = "Cached", color = InspectorTheme.NeonBlue, valStr = "${(cachedRatio * 100).toInt()}%")
+                }
+                RamBreakdownLegend(label = "Free RAM", color = InspectorTheme.NeonTeal, valStr = "${(freeRatio * 100).toInt()}%")
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -2816,7 +3406,7 @@ fun BatteryVisualIndicator(percentage: Int, statusText: String) {
 @Composable
 fun StorageDetailScreen(viewModel: DeviceViewModel) {
     val storage by viewModel.storageInfo.collectAsState()
-    val storagePercent = (storage.usedBytes.toDouble() / storage.totalBytes.toDouble()).toFloat()
+    val storagePercent = (storage.usedBytes.toDouble() / storage.totalBytes.toDouble().coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
 
     Scaffold(
         topBar = {
@@ -2824,78 +3414,208 @@ fun StorageDetailScreen(viewModel: DeviceViewModel) {
         },
         containerColor = InspectorTheme.DarkBg
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(4.dp))
+            item { Spacer(modifier = Modifier.height(4.dp)) }
 
-            StaggeredFadeInContainer(delayMillis = 40) {
-                CircularProgressGauge(
-                    percentage = storagePercent,
-                    label = String.format(Locale.getDefault(), "%.0f%%", storagePercent * 100),
-                    subLabel = "Storage Utilization",
-                    gaugeColor = InspectorTheme.AmberGlow,
-                    size = 180.dp
-                )
+            item {
+                StaggeredFadeInContainer(delayMillis = 40) {
+                    CircularProgressGauge(
+                        percentage = storagePercent,
+                        label = String.format(Locale.getDefault(), "%.0f%%", storagePercent * 100),
+                        subLabel = "Internal Usage",
+                        gaugeColor = InspectorTheme.AmberGlow,
+                        size = 180.dp
+                    )
+                }
             }
 
-            StaggeredFadeInContainer(delayMillis = 120) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg)
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        DetailRow("Aggregate Storage Capacity", formatBytes(storage.totalBytes), highlight = true)
-                        DetailRow("Allocated/Used Space", formatBytes(storage.usedBytes), valueColor = InspectorTheme.WarmCoral)
-                        DetailRow("Free Disposable Capacity", formatBytes(storage.freeBytes), valueColor = InspectorTheme.NeonTeal)
+            item {
+                val animStoragePercent by animateFloatAsState(
+                    targetValue = storagePercent,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "storageProgress"
+                )
+
+                StaggeredFadeInContainer(delayMillis = 80) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "INTERNAL PARTITION RATIO",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = InspectorTheme.TextMuted,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                        
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(18.dp)
+                                .clip(CircleShape)
+                                .background(InspectorTheme.PanelBg)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(animStoragePercent)
+                                    .clip(CircleShape)
+                                    .background(InspectorTheme.AmberGlow)
+                            )
+                        }
                     }
                 }
             }
 
-            val animStoragePercent by animateFloatAsState(
-                targetValue = storagePercent,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "storageProgress"
-            )
+            // Internal Data Partition (StatFs)
+            item {
+                StaggeredFadeInContainer(delayMillis = 120) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("storage_statfs_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                        border = BorderStroke(1.dp, InspectorTheme.DividerBg)
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp)) {
+                            Text(
+                                text = "INTERNAL DATA PARTITION (StatFs)",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = InspectorTheme.AmberGlow
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            DetailRow("Partition Total", formatBytes(storage.totalBytes), highlight = true)
+                            DetailRow("Allocated / Used", formatBytes(storage.usedBytes), valueColor = InspectorTheme.WarmCoral)
+                            DetailRow("Available Free Space", formatBytes(storage.freeBytes), valueColor = InspectorTheme.NeonTeal)
+                            if (storage.blockSizeBytes > 0L) {
+                                DetailRow("Filesystem Block Size", "${storage.blockSizeBytes} bytes")
+                                DetailRow("Available / Total Blocks", "${storage.availableBlocks} / ${storage.totalBlocks}")
+                            }
+                        }
+                    }
+                }
+            }
 
-            StaggeredFadeInContainer(delayMillis = 200) {
-                // High depth visual progress bar
-                Column(modifier = Modifier.fillMaxWidth()) {
+            // StorageStatsManager & System Root Partition
+            item {
+                StaggeredFadeInContainer(delayMillis = 160) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("storage_system_api_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                        border = BorderStroke(1.dp, InspectorTheme.DividerBg)
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp)) {
+                            Text(
+                                text = "STORAGE STATS & SYSTEM PARTITION",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = InspectorTheme.NeonCyan
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            DetailRow("Hardware Reported Capacity", formatBytes(storage.hardwareTotalBytes), highlight = true)
+                            DetailRow("Hardware Reported Free", formatBytes(storage.hardwareFreeBytes), valueColor = InspectorTheme.NeonTeal)
+                            if (storage.systemTotalBytes > 0L) {
+                                DetailRow("System / Root Partition", "${formatBytes(storage.systemFreeBytes)} free / ${formatBytes(storage.systemTotalBytes)}")
+                            }
+                            DetailRow("External Storage State", storage.externalStorageState.uppercase(Locale.getDefault()))
+                        }
+                    }
+                }
+            }
+
+            // Mounted Storage Volumes (StorageManager)
+            if (storage.volumes.isNotEmpty()) {
+                item {
                     Text(
-                        text = "STORAGE GRID RATIO",
+                        text = "MOUNTED STORAGE VOLUMES (${storage.volumes.size})",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         color = InspectorTheme.TextMuted,
-                        modifier = Modifier.padding(bottom = 6.dp)
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(18.dp)
-                            .clip(CircleShape)
-                            .background(InspectorTheme.PanelBg)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(animStoragePercent)
-                                .clip(CircleShape)
-                                .background(InspectorTheme.AmberGlow)
-                        )
+                }
+
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        storage.volumes.forEach { vol ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = InspectorTheme.PanelBg),
+                                border = BorderStroke(1.dp, InspectorTheme.DividerBg)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = vol.description,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InspectorTheme.TextWhite,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(InspectorTheme.NeonTeal.copy(alpha = 0.15f))
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = vol.state.uppercase(Locale.getDefault()),
+                                                fontSize = 10.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InspectorTheme.NeonTeal
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val flags = buildList {
+                                        if (vol.isPrimary) add("Primary")
+                                        if (vol.isRemovable) add("Removable") else add("Fixed")
+                                        if (vol.isEmulated) add("Emulated") else add("Physical")
+                                    }.joinToString(" • ")
+                                    DetailRow("Volume Attributes", flags)
+                                    if (vol.totalBytes > 0L) {
+                                        DetailRow("Capacity", "${formatBytes(vol.freeBytes)} free / ${formatBytes(vol.totalBytes)}", valueColor = InspectorTheme.NeonCyan)
+                                    }
+                                    if (!vol.path.isNullOrBlank()) {
+                                        DetailRow("Mount Path", vol.path)
+                                    }
+                                    if (!vol.uuid.isNullOrBlank()) {
+                                        DetailRow("Volume UUID", vol.uuid)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+
+            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }
@@ -5087,17 +5807,6 @@ fun SubScreenTopBar(title: String, onBack: () -> Unit) {
     val panelBg = InspectorTheme.PanelBg
     val textWhite = InspectorTheme.TextWhite
 
-    val infiniteTransition = rememberInfiniteTransition(label = "topBarGlow")
-    val barGlowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 0.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "barGlowAlpha"
-    )
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -5116,85 +5825,51 @@ fun SubScreenTopBar(title: String, onBack: () -> Unit) {
                 modifier = Modifier.weight(1f, fill = false),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val backInteractionSource = remember { MutableInteractionSource() }
-                val backIsPressed by backInteractionSource.collectIsPressedAsState()
-                val backOffset by animateDpAsState(
-                    targetValue = if (backIsPressed) (-4).dp else 0.dp,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "backPressOffset"
-                )
-
                 IconButton(
                     onClick = onBack,
-                    interactionSource = backInteractionSource,
                     modifier = Modifier
-                        .padding(start = 8.dp)
+                        .padding(start = 4.dp)
                         .testTag("back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ArrowBack, // Standard default ArrowBack
+                        imageVector = Icons.Default.ArrowBack,
                         contentDescription = "Return home",
-                        tint = textWhite,
-                        modifier = Modifier.offset(x = backOffset)
+                        tint = textWhite
                     )
                 }
                 Text(
-                    text = title.uppercase(Locale.getDefault()),
-                    fontSize = 15.sp,
+                    text = title,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = DisplayFontFamily,
                     color = textWhite,
                     modifier = Modifier
-                        .padding(start = 8.dp)
+                        .padding(start = 4.dp)
                         .weight(1f, fill = false),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // Beautiful futuristic status badge at top right
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(neonCyan.copy(alpha = 0.12f))
-                    .border(1.dp, neonCyan.copy(alpha = barGlowAlpha), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .border(1.dp, neonCyan.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = "SYS_STABLE_OK",
-                    fontSize = 8.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Black,
+                    text = "LIVE",
+                    fontSize = 10.sp,
+                    fontFamily = MonoFontFamily,
+                    fontWeight = FontWeight.Bold,
                     color = neonCyan,
-                    letterSpacing = 1.sp
+                    letterSpacing = 0.8.sp
                 )
             }
         }
-        
-        // Gorgeous bottom active divider line with neon dash accent
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .padding(top = 1.dp)
-        ) {
-            // Draw dark background line
-            drawLine(
-                color = dividerColor,
-                start = Offset(0f, 0f),
-                end = Offset(size.width, 0f),
-                strokeWidth = 1f
-            )
-            // Draw neon sweep overlay representing dynamic register transfer
-            val lineLength = size.width * 0.25f
-            val startX = (size.width - lineLength) * barGlowAlpha
-            drawLine(
-                color = neonCyan,
-                start = Offset(startX, 0f),
-                end = Offset(startX + lineLength, 0f),
-                strokeWidth = 2.dp.toPx()
-            )
-        }
+
+        HorizontalDivider(color = dividerColor, thickness = 1.dp)
     }
 }
 
@@ -5203,13 +5878,14 @@ fun DetailRow(label: String, value: String, highlight: Boolean = false, valueCol
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .padding(vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             fontSize = 13.sp,
+            fontFamily = BodyFontFamily,
             color = InspectorTheme.TextMuted,
             modifier = Modifier.weight(1f, fill = false),
             maxLines = 1,
@@ -5218,7 +5894,8 @@ fun DetailRow(label: String, value: String, highlight: Boolean = false, valueCol
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = value,
-            fontSize = if (highlight) 15.sp else 13.sp,
+            fontSize = if (highlight) 14.sp else 13.sp,
+            fontFamily = if (highlight) DisplayFontFamily else BodyFontFamily,
             fontWeight = if (highlight) FontWeight.Bold else FontWeight.SemiBold,
             color = valueColor,
             textAlign = TextAlign.End,
@@ -5238,23 +5915,9 @@ fun CircularProgressGauge(
     size: androidx.compose.ui.unit.Dp
 ) {
     val animatedPercentage by animateFloatAsState(
-        targetValue = percentage,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = percentage.coerceIn(0f, 1f),
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "gauge"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "gaugeTracker")
-    val orbitRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(6000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbitRotation"
     )
 
     Box(
@@ -5265,24 +5928,21 @@ fun CircularProgressGauge(
             val sweep = animatedPercentage * 360f
             val strokeW = 10.dp.toPx()
             val radius = (size.toPx() - 40f) / 2f
-            
-            // Background track circle
+
             drawCircle(
-                color = gaugeColor.copy(alpha = 0.08f),
+                color = gaugeColor.copy(alpha = 0.12f),
                 radius = radius,
                 style = Stroke(width = strokeW, cap = StrokeCap.Round)
             )
-            
-            // Soft neon bloom under-glow arc
+
             drawArc(
                 color = gaugeColor.copy(alpha = 0.18f),
                 startAngle = -90f,
                 sweepAngle = sweep,
                 useCenter = false,
-                style = Stroke(width = strokeW * 1.8f, cap = StrokeCap.Round)
+                style = Stroke(width = strokeW * 1.6f, cap = StrokeCap.Round)
             )
-            
-            // Primary foreground progress arc
+
             drawArc(
                 color = gaugeColor,
                 startAngle = -90f,
@@ -5291,39 +5951,29 @@ fun CircularProgressGauge(
                 style = Stroke(width = strokeW, cap = StrokeCap.Round)
             )
 
-            // Outer Orbit guideline (Sleek futuristic ring)
-            val orbitRadius = radius + 15.dp.toPx()
+            val orbitRadius = radius + 14.dp.toPx()
             drawCircle(
-                color = gaugeColor.copy(alpha = 0.1f),
+                color = gaugeColor.copy(alpha = 0.14f),
                 radius = orbitRadius,
                 style = Stroke(width = 1.dp.toPx())
             )
-
-            // Outer Orbit tracker satellite dot
-            val angleRad = Math.toRadians((orbitRotation - 90).toDouble())
-            val dotX = center.x + orbitRadius * kotlin.math.cos(angleRad).toFloat()
-            val dotY = center.y + orbitRadius * kotlin.math.sin(angleRad).toFloat()
-            drawCircle(
-                color = gaugeColor,
-                radius = 3.5.dp.toPx(),
-                center = Offset(dotX, dotY)
-            )
         }
-        
+
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = label,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = DisplayFontFamily,
                 color = InspectorTheme.TextWhite
             )
-            
+
             Spacer(modifier = Modifier.height(2.dp))
-            
+
             Text(
                 text = subLabel.uppercase(Locale.getDefault()),
                 fontSize = 10.sp,
+                fontFamily = MonoFontFamily,
                 color = InspectorTheme.TextMuted,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,

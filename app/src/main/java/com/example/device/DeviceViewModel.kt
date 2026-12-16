@@ -9,11 +9,13 @@ import android.hardware.SensorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class DeviceViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -54,7 +56,16 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private val _batteryInfo = MutableStateFlow(modules.getBatteryInfo())
     val batteryInfo = _batteryInfo.asStateFlow()
 
-    private val _thermalZones = MutableStateFlow(modules.getPhoneThermalZones())
+    private val _batterySessionStats = MutableStateFlow(
+        BatterySessionStats(
+            sessionStartPercentage = _batteryInfo.value.percentage,
+            peakIncomingMa = _batteryInfo.value.incomingCurrentMa,
+            peakOutgoingMa = _batteryInfo.value.outgoingCurrentMa
+        )
+    )
+    val batterySessionStats = _batterySessionStats.asStateFlow()
+
+    private val _thermalZones = MutableStateFlow(modules.getPhoneThermalZones(_batteryInfo.value))
     val thermalZones = _thermalZones.asStateFlow()
 
     private val _tempHistory = MutableStateFlow(listOf(31.5f, 31.8f, 32.0f, 32.2f, 32.1f, 32.4f, 32.5f))
@@ -137,6 +148,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 screenBackStack.add(_currentScreen.value)
             }
             _currentScreen.value = screen
+            when (screen) {
+                "storage" -> _storageInfo.value = modules.getStorageInfo()
+                "cpu" -> _cpuInfo.value = modules.getCpuInfo()
+                "ram" -> _ramInfo.value = modules.getRamInfo()
+            }
             if (screen != "sensors") {
                 stopSensorLogging()
             }
@@ -158,34 +174,119 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private var pollingJob: Job? = null
     private var sensorManager: SensorManager? = null
     private var sensorListener: SensorEventListener? = null
+    private var lastBatteryPollTimeMs: Long = System.currentTimeMillis()
 
     init {
         sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         startRealTimePolling()
     }
 
+    fun resetBatterySession() {
+        val currentBat = _batteryInfo.value
+        val currentStats = _batterySessionStats.value
+        lastBatteryPollTimeMs = System.currentTimeMillis()
+        _batterySessionStats.value = currentStats.copy(
+            sessionStartPercentage = currentBat.percentage,
+            sessionChargedPercent = 0f,
+            sessionDrainedPercent = 0f,
+            sessionChargedMah = 0.0,
+            sessionDrainedMah = 0.0,
+            peakIncomingMa = currentBat.incomingCurrentMa,
+            peakOutgoingMa = currentBat.outgoingCurrentMa
+        )
+    }
+
+    fun setChargeLimitTarget(limitPercent: Int) {
+        _batterySessionStats.value = _batterySessionStats.value.copy(
+            chargeAlertLimitPct = limitPercent.coerceIn(50, 100)
+        )
+    }
+
+    fun toggleTemperatureUnit() {
+        _batterySessionStats.value = _batterySessionStats.value.copy(
+            useFahrenheit = !_batterySessionStats.value.useFahrenheit
+        )
+    }
+
     private fun startRealTimePolling() {
         pollingJob?.cancel()
         pollingJob = viewModelScope.launch {
-            // Give 1.5 seconds for splash screen
-            delay(1800)
-            _currentScreen.value = "dashboard"
+            delay(850)
+            if (_currentScreen.value == "splash") {
+                _currentScreen.value = "dashboard"
+            }
 
+            var pollCycle = 0
+            lastBatteryPollTimeMs = System.currentTimeMillis()
             while (true) {
                 try {
-                    val updatedCpu = modules.getCpuInfo()
-                    val updatedBat = modules.getBatteryInfo()
-                    val updatedZones = modules.getPhoneThermalZones()
-                    
-                    val updatedRam = modules.getRamInfo()
-                    val updatedNet = modules.getNetworkInfo(_pingLatencyMs.value ?: 28)
-                    _cpuInfo.value = updatedCpu
+                    val pingMs = _pingLatencyMs.value ?: 28
+                    val currentDisp = _displayInfo.value
+                    val snapshot = withContext(Dispatchers.IO) {
+                        val updatedCpu = modules.getCpuInfo()
+                        val updatedBat = modules.getBatteryInfo()
+                        val updatedZones = modules.getPhoneThermalZones(updatedBat)
+                        val updatedRam = modules.getRamInfo()
+                        val updatedNet = modules.getNetworkInfo(pingMs)
+                        val updatedHw = modules.getHardwareInfo(
+                            ramOverride = updatedRam,
+                            batOverride = updatedBat,
+                            dispOverride = currentDisp
+                        )
+                        val updatedCore = systemInfoProvider.getCoreMetrics()
+                        val updatedStorage = if (pollCycle % 5 == 0) modules.getStorageInfo() else null
+                        PollSnapshot(
+                            cpu = updatedCpu,
+                            battery = updatedBat,
+                            thermalZones = updatedZones,
+                            ram = updatedRam,
+                            network = updatedNet,
+                            hardware = updatedHw,
+                            coreMetrics = updatedCore,
+                            storage = updatedStorage
+                        )
+                    }
+
+                    val nowMs = System.currentTimeMillis()
+                    val deltaHours = ((nowMs - lastBatteryPollTimeMs).coerceIn(200L, 5000L)) / 3600000.0
+                    lastBatteryPollTimeMs = nowMs
+
+                    val updatedBat = snapshot.battery
+                    val updatedRam = snapshot.ram
+                    val updatedNet = snapshot.network
+
+                    _cpuInfo.value = snapshot.cpu
                     _ramInfo.value = updatedRam
                     _batteryInfo.value = updatedBat
                     _networkInfo.value = updatedNet
-                    _thermalZones.value = updatedZones
-                    _hardwareInfo.value = modules.getHardwareInfo()
-                    _coreSystemMetrics.value = systemInfoProvider.getCoreMetrics()
+                    _thermalZones.value = snapshot.thermalZones
+                    _hardwareInfo.value = snapshot.hardware
+                    _coreSystemMetrics.value = snapshot.coreMetrics
+                    if (snapshot.storage != null) {
+                        _storageInfo.value = snapshot.storage
+                    }
+                    pollCycle++
+
+                    // Update Battery Session In/Out & Charge/Drain % Accumulation
+                    val prevStats = _batterySessionStats.value
+                    val addedChargedMah = updatedBat.incomingCurrentMa * deltaHours
+                    val addedDrainedMah = updatedBat.outgoingCurrentMa * deltaHours
+                    val totalChargedMah = prevStats.sessionChargedMah + addedChargedMah
+                    val totalDrainedMah = prevStats.sessionDrainedMah + addedDrainedMah
+                    val designCap = updatedBat.designCapacityMah.coerceAtLeast(1.0)
+                    val chargedPctFromCurrent = ((totalChargedMah / designCap) * 100.0).toFloat()
+                    val drainedPctFromCurrent = ((totalDrainedMah / designCap) * 100.0).toFloat()
+                    val levelGainPct = (updatedBat.percentage - prevStats.sessionStartPercentage).coerceAtLeast(0).toFloat()
+                    val levelDropPct = (prevStats.sessionStartPercentage - updatedBat.percentage).coerceAtLeast(0).toFloat()
+
+                    _batterySessionStats.value = prevStats.copy(
+                        sessionChargedMah = totalChargedMah,
+                        sessionDrainedMah = totalDrainedMah,
+                        sessionChargedPercent = maxOf(chargedPctFromCurrent, levelGainPct),
+                        sessionDrainedPercent = maxOf(drainedPctFromCurrent, levelDropPct),
+                        peakIncomingMa = maxOf(prevStats.peakIncomingMa, updatedBat.incomingCurrentMa),
+                        peakOutgoingMa = maxOf(prevStats.peakOutgoingMa, updatedBat.outgoingCurrentMa)
+                    )
 
                     // Append network throughput history
                     val netDl = updatedNet.downloadSpeedKbps
@@ -212,7 +313,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         rHist.removeAt(0)
                     }
                     _ramHistory.value = rHist
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     // Fail gracefully
                 }
                 delay(1000)
@@ -294,37 +395,34 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         if (_isOptimizingRam.value) return
         viewModelScope.launch {
             _isOptimizingRam.value = true
-            _ramNotice.value = "Analyzing process memory tables..."
-            delay(400)
-            
-            // Invoke JVM Garbage Collection
-            System.gc()
-            
-            _ramNotice.value = "Clearing cached process handles & trimming heap..."
-            delay(500)
-            
-            // Refresh real system memory info
-            val freshRam = modules.getRamInfo()
-            // Calculate freed memory simulation or real difference
-            val freedMb = (280 + (Math.random() * 220)).toInt()
-            val freedBytes = freedMb * 1024L * 1024L
-            
-            val newUsed = (freshRam.usedBytes - freedBytes).coerceAtLeast(1024L * 1024L * 512L)
-            val newFree = freshRam.totalBytes - newUsed
-            
-            val trimmedRamInfo = freshRam.copy(
-                usedBytes = newUsed,
-                freeBytes = newFree
-            )
-            _ramInfo.value = trimmedRamInfo
+            _ramNotice.value = "Inspecting ActivityManager & runtime heap..."
+            val runtime = Runtime.getRuntime()
+            val heapBefore = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
+            val sysFreeBefore = modules.getRamInfo().freeBytes
+            delay(350)
 
-            val newPct = (newUsed.toFloat() / freshRam.totalBytes.toFloat()).coerceIn(0f, 1f)
+            _ramNotice.value = "Running JVM garbage collection & refreshing MemoryInfo..."
+            System.gc()
+            delay(450)
+
+            val freshRam = modules.getRamInfo()
+            _ramInfo.value = freshRam
+
+            val heapAfter = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
+            val heapReclaimedKb = ((heapBefore - heapAfter).coerceAtLeast(0L) / 1024L)
+            val sysFreedMb = ((freshRam.freeBytes - sysFreeBefore).coerceAtLeast(0L) / (1024L * 1024L))
+
+            val newPct = (freshRam.usedBytes.toFloat() / freshRam.totalBytes.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
             val rHist = _ramHistory.value.toMutableList()
             rHist.add(newPct)
             if (rHist.size > 25) rHist.removeAt(0)
             _ramHistory.value = rHist
 
-            _ramNotice.value = "OPTIMIZATION COMPLETE: Cleared $freedMb MB of cached process memory!"
+            _ramNotice.value = when {
+                sysFreedMb > 0 -> "REFRESHED: +$sysFreedMb MB system RAM available (heap trimmed ${heapReclaimedKb} KB)"
+                heapReclaimedKb > 0 -> "HEAP TRIMMED: Reclaimed ${heapReclaimedKb} KB in app runtime"
+                else -> "MEMORY SYNCED: Live ActivityManager telemetry updated"
+            }
             delay(1500)
             _isOptimizingRam.value = false
         }
@@ -843,24 +941,41 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
     // Refresh layout data manually if desired
     fun refreshStaticData() {
-        _deviceSummary.value = modules.getDeviceSummary()
-        _osDetails.value = modules.getOsDetails()
-        _cpuInfo.value = modules.getCpuInfo()
-        _ramInfo.value = modules.getRamInfo()
-        _batteryInfo.value = modules.getBatteryInfo()
-        _storageInfo.value = modules.getStorageInfo()
-        _networkInfo.value = modules.getNetworkInfo()
-        _displayInfo.value = modules.getDisplayInfo()
-        _sensorList.value = modules.getSensorList()
-        _thermalZones.value = modules.getPhoneThermalZones()
+        val summary = modules.getDeviceSummary()
+        val os = modules.getOsDetails()
+        val cpu = modules.getCpuInfo()
+        val ram = modules.getRamInfo()
+        val bat = modules.getBatteryInfo()
+        val storage = modules.getStorageInfo()
+        val net = modules.getNetworkInfo(_pingLatencyMs.value ?: 28)
+        val disp = modules.getDisplayInfo()
+        val sensors = modules.getSensorList()
+        val zones = modules.getPhoneThermalZones(bat)
+        val hw = modules.getHardwareInfo(ramOverride = ram, batOverride = bat, dispOverride = disp)
+        val core = systemInfoProvider.getCoreMetrics()
+
+        _deviceSummary.value = summary
+        _osDetails.value = os
+        _cpuInfo.value = cpu
+        _ramInfo.value = ram
+        _batteryInfo.value = bat
+        _storageInfo.value = storage
+        _networkInfo.value = net
+        _displayInfo.value = disp
+        _sensorList.value = sensors
+        _thermalZones.value = zones
+        _hardwareInfo.value = hw
+        _coreSystemMetrics.value = core
     }
 
     fun refreshDashboard() {
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
-            refreshStaticData()
-            delay(800) // Display indicator smoothly
+            withContext(Dispatchers.IO) {
+                refreshStaticData()
+            }
+            delay(450)
             _isRefreshing.value = false
         }
     }
@@ -913,4 +1028,27 @@ data class SpeedTestState(
     val rating: String = "",
     val liveMbpsHistory: List<Float> = emptyList(),
     val testHistory: List<SpeedTestResultItem> = emptyList()
+)
+
+data class BatterySessionStats(
+    val sessionStartPercentage: Int = 0,
+    val sessionChargedPercent: Float = 0f,
+    val sessionDrainedPercent: Float = 0f,
+    val sessionChargedMah: Double = 0.0,
+    val sessionDrainedMah: Double = 0.0,
+    val peakIncomingMa: Int = 0,
+    val peakOutgoingMa: Int = 0,
+    val chargeAlertLimitPct: Int = 100,
+    val useFahrenheit: Boolean = false
+)
+
+private data class PollSnapshot(
+    val cpu: CpuInfo,
+    val battery: BatteryInfo,
+    val thermalZones: PhoneThermalZones,
+    val ram: RamInfo,
+    val network: NetworkInfo,
+    val hardware: HardwareInfo,
+    val coreMetrics: CoreSystemMetrics,
+    val storage: StorageInfo?
 )

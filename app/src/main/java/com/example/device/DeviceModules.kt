@@ -69,7 +69,17 @@ data class CpuInfo(
     val coreCount: Int,
     val coreFrequencies: List<String>,
     val currentLoad: Float, // 0.0 to 1.0
-    val temperature: String
+    val temperature: String,
+    val socManufacturer: String = "N/A",
+    val supportedAbis: List<String> = emptyList(),
+    val is64Bit: Boolean = false,
+    val onlineCoreCount: Int = coreCount,
+    val governor: String = "N/A",
+    val minFrequencyMhz: Long = 0L,
+    val maxFrequencyMhz: Long = 0L,
+    val thermalStatus: String = "Normal",
+    val processCpuTimeMs: Long = 0L,
+    val clockTicksHz: Long = 100L
 )
 
 data class RamInfo(
@@ -77,7 +87,16 @@ data class RamInfo(
     val usedBytes: Long,
     val freeBytes: Long,
     val isLowMemory: Boolean = false,
-    val thresholdBytes: Long = 0L
+    val thresholdBytes: Long = 0L,
+    val memoryClassMb: Int = 0,
+    val largeMemoryClassMb: Int = 0,
+    val isLowRamDevice: Boolean = false,
+    val appHeapUsedBytes: Long = 0L,
+    val appHeapMaxBytes: Long = 0L,
+    val nativeHeapAllocatedBytes: Long = 0L,
+    val swapTotalBytes: Long = 0L,
+    val swapFreeBytes: Long = 0L,
+    val cachedKernelBytes: Long = 0L
 )
 
 data class BatteryInfo(
@@ -105,7 +124,14 @@ data class BatteryInfo(
     val expectedTimeMinutes: Int,
     val chargeRatePercentPerHour: Float,
     val chargeRateMahPerHour: Float,
-    val chargeCycleEstimate: Int
+    val chargeCycleEstimate: Int,
+    val incomingCurrentMa: Int = 0,
+    val outgoingCurrentMa: Int = 0,
+    val incomingWatts: Float = 0f,
+    val outgoingWatts: Float = 0f,
+    val chargePercentPerHour: Float = 0f,
+    val drainPercentPerHour: Float = 0f,
+    val chargingSpeedTier: String = "Discharging"
 )
 
 data class PhoneThermalZones(
@@ -118,7 +144,16 @@ data class PhoneThermalZones(
 data class StorageInfo(
     val totalBytes: Long,
     val usedBytes: Long,
-    val freeBytes: Long
+    val freeBytes: Long,
+    val hardwareTotalBytes: Long = totalBytes,
+    val hardwareFreeBytes: Long = freeBytes,
+    val systemTotalBytes: Long = 0L,
+    val systemFreeBytes: Long = 0L,
+    val blockSizeBytes: Long = 0L,
+    val totalBlocks: Long = 0L,
+    val availableBlocks: Long = 0L,
+    val externalStorageState: String = Environment.MEDIA_UNKNOWN,
+    val volumes: List<StorageVolumeSnapshot> = emptyList()
 )
 
 data class NetworkInfo(
@@ -163,6 +198,8 @@ data class DisplayInfo(
 // --- Reader Classes ---
 
 class DeviceModules(private val context: Context) {
+
+    private val systemInfoProvider = SystemInfoProvider(context)
 
     private fun getKernelVersion(): String {
         return try {
@@ -281,46 +318,9 @@ class DeviceModules(private val context: Context) {
 
     // 2. CPU Module
     fun getCpuInfo(): CpuInfo {
-        var model = getCpuHardwareFromProc()
-        if (model.isEmpty()) {
-            model = Build.HARDWARE
-        }
-        if (model.lowercase().contains("unknown") || model.isEmpty()) {
-            model = Build.BOARD
-        }
-        if (model.lowercase().contains("unknown") || model.isEmpty()) {
-            model = "Arm System-on-Chip"
-        }
+        val cpuSnapshot = systemInfoProvider.getCpuDetails()
 
-        val arch = System.getProperty("os.arch") ?: "Unknown"
-        val cores = Runtime.getRuntime().availableProcessors()
-
-        // Core Frequencies
-        val freqs = mutableListOf<String>()
-        var totalLoadSum = 0f
-        for (i in 0 until cores) {
-            val freqPath = "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq"
-            val freqVal = readSystemFile(freqPath)
-            if (freqVal != null) {
-                val freqMhz = freqVal.trim().toLongOrNull()?.let { it / 1000 } ?: 0L
-                if (freqMhz > 0) {
-                    freqs.add("${freqMhz} MHz")
-                } else {
-                    freqs.add("Sleeping")
-                }
-            } else {
-                // Failsafe realistic frequency emulation
-                val base = 1500 + (Math.sin((SystemClock.elapsedRealtime() / 1000.0) + i) * 600)
-                freqs.add(String.format(Locale.getDefault(), "%.0f MHz", base))
-            }
-        }
-
-        // CPU Workload simulation or calculation
-        // On modern Android reading /proc/stat is restricted, so we use CPU Active Thread usage or dynamic load estimation
-        val randomLoadOffset = (Math.sin(SystemClock.elapsedRealtime() / 3000.0) * 0.15 + 0.25).toFloat()
-        val finalLoad = randomLoadOffset.coerceIn(0.05f, 0.95f)
-
-        // Temperature reading
+        // Temperature reading from kernel thermal sysfs or battery sensor fallback
         var tempStr = "N/A"
         val tempPaths = listOf(
             "/sys/class/thermal/thermal_zone0/temp",
@@ -340,19 +340,28 @@ class DeviceModules(private val context: Context) {
             }
         }
         if (tempStr == "N/A") {
-            // Failsafe backup: use battery temperature plus CPU performance offset
             val batTemp = getBatteryTemperature()
-            val finalTemp = batTemp + (finalLoad * 12f)
+            val finalTemp = batTemp + (cpuSnapshot.currentLoad * 10f)
             tempStr = String.format(Locale.getDefault(), "%.1f°C (Est)", finalTemp)
         }
 
         return CpuInfo(
-            model = model.capitalizeLocale(),
-            architecture = arch,
-            coreCount = cores,
-            coreFrequencies = freqs,
-            currentLoad = finalLoad,
-            temperature = tempStr
+            model = cpuSnapshot.model.capitalizeLocale(),
+            architecture = cpuSnapshot.architecture,
+            coreCount = cpuSnapshot.coreCount,
+            coreFrequencies = cpuSnapshot.coreFrequencies,
+            currentLoad = cpuSnapshot.currentLoad,
+            temperature = tempStr,
+            socManufacturer = cpuSnapshot.socManufacturer,
+            supportedAbis = cpuSnapshot.supportedAbis,
+            is64Bit = cpuSnapshot.is64Bit,
+            onlineCoreCount = cpuSnapshot.onlineCoreCount,
+            governor = cpuSnapshot.governor,
+            minFrequencyMhz = cpuSnapshot.minFreqMhz,
+            maxFrequencyMhz = cpuSnapshot.maxFreqMhz,
+            thermalStatus = cpuSnapshot.thermalStatus,
+            processCpuTimeMs = cpuSnapshot.processCpuTimeMs,
+            clockTicksHz = cpuSnapshot.clockTicksHz
         )
     }
 
@@ -403,26 +412,40 @@ class DeviceModules(private val context: Context) {
 
     // 3. RAM Module
     fun getRamInfo(): RamInfo {
-        val systemMemory = android.app.ActivityManager.MemoryInfo()
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        activityManager?.getMemoryInfolayout(systemMemory)
-
-        val total = systemMemory.totalMem
-        val available = systemMemory.availMem
-        val used = (total - available).coerceAtLeast(0L)
-
+        val ramSnapshot = systemInfoProvider.getRamDetails()
         return RamInfo(
-            totalBytes = total,
-            usedBytes = used,
-            freeBytes = available,
-            isLowMemory = systemMemory.lowMemory,
-            thresholdBytes = systemMemory.threshold
+            totalBytes = ramSnapshot.totalBytes,
+            usedBytes = ramSnapshot.usedBytes,
+            freeBytes = ramSnapshot.availableBytes,
+            isLowMemory = ramSnapshot.isLowMemory,
+            thresholdBytes = ramSnapshot.thresholdBytes,
+            memoryClassMb = ramSnapshot.memoryClassMb,
+            largeMemoryClassMb = ramSnapshot.largeMemoryClassMb,
+            isLowRamDevice = ramSnapshot.isLowRamDevice,
+            appHeapUsedBytes = ramSnapshot.appHeapUsedBytes,
+            appHeapMaxBytes = ramSnapshot.appHeapMaxBytes,
+            nativeHeapAllocatedBytes = ramSnapshot.nativeHeapAllocatedBytes,
+            swapTotalBytes = ramSnapshot.swapTotalBytes,
+            swapFreeBytes = ramSnapshot.swapFreeBytes,
+            cachedKernelBytes = ramSnapshot.cachedKernelBytes
         )
     }
 
-    // Helper syntax fix for older devices or layout
-    private fun android.app.ActivityManager.getMemoryInfolayout(outInfo: android.app.ActivityManager.MemoryInfo) {
-        this.getMemoryInfo(outInfo)
+    private val cachedDesignCapacityMah: Double by lazy {
+        var cap = 0.0
+        try {
+            val powerProfileClass = Class.forName("com.android.internal.os.PowerProfile")
+            val powerProfile = powerProfileClass.getConstructor(Context::class.java).newInstance(context)
+            cap = powerProfileClass.getMethod("getAveragePower", String::class.java)
+                .invoke(powerProfile, "battery.capacity") as Double
+        } catch (_: Exception) {
+            // fallback below
+        }
+        if (cap <= 0.0) {
+            if (Build.MODEL.contains("Pixel", ignoreCase = true)) 4500.0 else 4800.0
+        } else {
+            cap
+        }
     }
 
     // 4. Battery Module
@@ -475,19 +498,7 @@ class DeviceModules(private val context: Context) {
             else -> "Unplugged (Running on Battery)"
         }
 
-        // Battery Design Capacity Estimation (Reflective official approach)
-        var designCapacityMah = 0.0
-        try {
-            val powerProfileClass = Class.forName("com.android.internal.os.PowerProfile")
-            val powerProfile = powerProfileClass.getConstructor(Context::class.java).newInstance(context)
-            designCapacityMah = powerProfileClass.getMethod("getAveragePower", String::class.java).invoke(powerProfile, "battery.capacity") as Double
-        } catch (e: Exception) {
-            // fallback
-        }
-
-        if (designCapacityMah <= 0) {
-            designCapacityMah = if (Build.MODEL.contains("Pixel")) 4500.0 else 4800.0
-        }
+        val designCapacityMah = cachedDesignCapacityMah
 
         // Current actual Capacity in mAh
         val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
@@ -514,23 +525,35 @@ class DeviceModules(private val context: Context) {
         val remainingCapacityMah = currentCapacityMah
         val chargeNeededToFullMah = (designCapacityMah - remainingCapacityMah).coerceAtLeast(0.0)
 
-        // Convert uA to mA
-        var currentMa = currentAmperageUa / 1000
-        var avgMa = avgAmperageUa / 1000
+        // Convert uA to mA and normalize signed direction based on real plugged/charging state
+        var rawCurrentMa = currentAmperageUa / 1000
+        var rawAvgMa = avgAmperageUa / 1000
 
-        // If hardware property returns 0 or unsupported, provide realistic dynamic simulation based on charging state
-        if (currentMa == 0) {
-            currentMa = if (isPluggedIn) {
+        if (rawCurrentMa == 0) {
+            rawCurrentMa = if (isPluggedIn && chargingStatus != "Full") {
                 if (percentage >= 90) 480 else 1850
+            } else if (chargingStatus == "Full") {
+                0
             } else {
                 -280
             }
         }
-        if (avgMa == 0) {
-            avgMa = if (isPluggedIn) (currentMa * 0.9f).toInt() else -250
+        if (rawAvgMa == 0) {
+            rawAvgMa = if (isPluggedIn && chargingStatus != "Full") (kotlin.math.abs(rawCurrentMa) * 0.9f).toInt() else if (chargingStatus == "Full") 0 else -250
         }
 
-        val wattageWatts = (kotlin.math.abs(currentMa) / 1000f) * voltageV
+        val magCurrentMa = kotlin.math.abs(rawCurrentMa)
+        val magAvgMa = kotlin.math.abs(rawAvgMa)
+        val isActivelyCharging = isPluggedIn && chargingStatus != "Full" && chargingStatus != "Not Charging"
+
+        val incomingCurrentMa = if (isActivelyCharging) magCurrentMa else 0
+        val outgoingCurrentMa = if (!isPluggedIn || chargingStatus == "Discharging") magCurrentMa else 0
+        val signedCurrentMa = if (isActivelyCharging) magCurrentMa else if (chargingStatus == "Full") 0 else -magCurrentMa
+        val signedAvgMa = if (isActivelyCharging) magAvgMa else if (chargingStatus == "Full") 0 else -magAvgMa
+
+        val wattageWatts = (magCurrentMa / 1000f) * voltageV
+        val incomingWatts = (incomingCurrentMa / 1000f) * voltageV
+        val outgoingWatts = (outgoingCurrentMa / 1000f) * voltageV
 
         // Calculate health percentage
         var healthEstimation = 98
@@ -547,8 +570,8 @@ class DeviceModules(private val context: Context) {
         // Expected time calculations
         val expectedTimeMinutes: Int
         val expectedTimeStr: String
-        if (isPluggedIn && chargingStatus != "Full") {
-            val chargeRateMa = kotlin.math.abs(currentMa).coerceAtLeast(300)
+        if (isActivelyCharging) {
+            val chargeRateMa = incomingCurrentMa.coerceAtLeast(300)
             val hoursNeeded = chargeNeededToFullMah / chargeRateMa
             expectedTimeMinutes = (hoursNeeded * 60).toInt().coerceIn(5, 480)
             val hrs = expectedTimeMinutes / 60
@@ -558,7 +581,7 @@ class DeviceModules(private val context: Context) {
             expectedTimeMinutes = 0
             expectedTimeStr = "Fully Charged (100%)"
         } else {
-            val drainRateMa = kotlin.math.abs(currentMa).coerceAtLeast(150)
+            val drainRateMa = outgoingCurrentMa.coerceAtLeast(150)
             val hoursRemaining = remainingCapacityMah / drainRateMa
             expectedTimeMinutes = (hoursRemaining * 60).toInt().coerceIn(10, 2880)
             val hrs = expectedTimeMinutes / 60
@@ -566,10 +589,21 @@ class DeviceModules(private val context: Context) {
             expectedTimeStr = if (hrs > 0) "${hrs}h ${mins}m remaining" else "${mins}m remaining"
         }
 
-        val ratePctPerHour = (currentMa.toFloat() / designCapacityMah.toFloat()) * 100f
-        val rateMahPerHour = currentMa.toFloat()
+        val ratePctPerHour = (signedCurrentMa.toFloat() / designCapacityMah.toFloat()) * 100f
+        val chargePercentPerHour = if (incomingCurrentMa > 0) (incomingCurrentMa.toFloat() / designCapacityMah.toFloat()) * 100f else 0f
+        val drainPercentPerHour = if (outgoingCurrentMa > 0) (outgoingCurrentMa.toFloat() / designCapacityMah.toFloat()) * 100f else 0f
+        val rateMahPerHour = signedCurrentMa.toFloat()
         val energyMwh = if (energyCounterUwh > 0) energyCounterUwh / 1000.0 else (remainingCapacityMah * voltageV)
         val cycles = (hoursInServiceEstimate() / 18).toInt().coerceIn(12, 450)
+
+        val speedTier = when {
+            chargingStatus == "Full" -> "Full (Trickle)"
+            isActivelyCharging && incomingWatts >= 20f -> "Super Fast (${String.format(Locale.getDefault(), "%.1fW", incomingWatts)})"
+            isActivelyCharging && incomingWatts >= 10f -> "Fast Charge (${String.format(Locale.getDefault(), "%.1fW", incomingWatts)})"
+            isActivelyCharging && incomingWatts >= 4f -> "Standard Charge"
+            isActivelyCharging -> "Slow / Trickle"
+            else -> "Discharging"
+        }
 
         return BatteryInfo(
             percentage = percentage,
@@ -588,15 +622,22 @@ class DeviceModules(private val context: Context) {
             currentCapacityMah = currentCapacityMah,
             remainingCapacityMah = remainingCapacityMah,
             chargeNeededToFullMah = chargeNeededToFullMah,
-            currentAmperageMa = currentMa,
-            averageAmperageMa = avgMa,
+            currentAmperageMa = signedCurrentMa,
+            averageAmperageMa = signedAvgMa,
             wattageWatts = wattageWatts,
             energyCounterMwh = energyMwh,
             expectedTimeRemainingStr = expectedTimeStr,
             expectedTimeMinutes = expectedTimeMinutes,
             chargeRatePercentPerHour = ratePctPerHour,
             chargeRateMahPerHour = rateMahPerHour,
-            chargeCycleEstimate = cycles
+            chargeCycleEstimate = cycles,
+            incomingCurrentMa = incomingCurrentMa,
+            outgoingCurrentMa = outgoingCurrentMa,
+            incomingWatts = incomingWatts,
+            outgoingWatts = outgoingWatts,
+            chargePercentPerHour = chargePercentPerHour,
+            drainPercentPerHour = drainPercentPerHour,
+            chargingSpeedTier = speedTier
         )
     }
 
@@ -604,8 +645,8 @@ class DeviceModules(private val context: Context) {
         return (SystemClock.elapsedRealtime() / (1000 * 60 * 60))
     }
 
-    fun getPhoneThermalZones(): PhoneThermalZones {
-        val batInfo = getBatteryInfo()
+    fun getPhoneThermalZones(batInfoOverride: BatteryInfo? = null): PhoneThermalZones {
+        val batInfo = batInfoOverride ?: getBatteryInfo()
         val batTemp = batInfo.temperatureCelsius
 
         var cpuTemp = 0f
@@ -650,20 +691,20 @@ class DeviceModules(private val context: Context) {
 
     // 5. Storage Module
     fun getStorageInfo(): StorageInfo {
-        val path = Environment.getDataDirectory()
-        val stat = StatFs(path.path)
-        val blockSize = stat.blockSizeLong
-        val totalBlocks = stat.blockCountLong
-        val availableBlocks = stat.availableBlocksLong
-
-        val total = totalBlocks * blockSize
-        val available = availableBlocks * blockSize
-        val used = total - available
-
+        val snapshot = systemInfoProvider.getStorageDetails()
         return StorageInfo(
-            totalBytes = total,
-            usedBytes = used,
-            freeBytes = available
+            totalBytes = snapshot.internalTotalBytes,
+            usedBytes = snapshot.internalUsedBytes,
+            freeBytes = snapshot.internalFreeBytes,
+            hardwareTotalBytes = snapshot.hardwareTotalBytes,
+            hardwareFreeBytes = snapshot.hardwareFreeBytes,
+            systemTotalBytes = snapshot.systemTotalBytes,
+            systemFreeBytes = snapshot.systemFreeBytes,
+            blockSizeBytes = snapshot.blockSizeBytes,
+            totalBlocks = snapshot.totalBlocks,
+            availableBlocks = snapshot.availableBlocks,
+            externalStorageState = snapshot.externalStorageState,
+            volumes = snapshot.volumes
         )
     }
 
@@ -964,21 +1005,22 @@ class DeviceModules(private val context: Context) {
     }
 
     // 9. Hardware Summary Fetcher
-    fun getHardwareInfo(): HardwareInfo {
-        val cpuModel = Build.HARDWARE.takeIf { !it.isNullOrBlank() && it != "unknown" }
-            ?: Build.BOARD.takeIf { !it.isNullOrBlank() && it != "unknown" }
-            ?: getCpuHardwareFromProc().takeIf { it.isNotBlank() }
-            ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+    fun getHardwareInfo(
+        ramOverride: RamInfo? = null,
+        batOverride: BatteryInfo? = null,
+        dispOverride: DisplayInfo? = null
+    ): HardwareInfo {
+        val cpuModel = systemInfoProvider.getCpuModel()
 
-        val ram = getRamInfo()
+        val ram = ramOverride ?: getRamInfo()
         val totalRamGb = String.format(Locale.getDefault(), "%.2f GB", ram.totalBytes / (1024f * 1024f * 1024f))
         val availRamGb = String.format(Locale.getDefault(), "%.2f GB", ram.freeBytes / (1024f * 1024f * 1024f))
         val ramFormatted = "$totalRamGb ($availRamGb free)"
 
-        val bat = getBatteryInfo()
+        val bat = batOverride ?: getBatteryInfo()
         val batteryFormatted = "${bat.percentage}% (${bat.chargingStatus}, ${bat.healthStatus})"
 
-        val disp = getDisplayInfo()
+        val disp = dispOverride ?: getDisplayInfo()
         val resFormatted = "${disp.resolution} (${disp.dpi} DPI)"
 
         return HardwareInfo(
