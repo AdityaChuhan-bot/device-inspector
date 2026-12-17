@@ -30,6 +30,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Locale
@@ -495,18 +496,22 @@ class DiagnosticsEngine(
         }
 
         val tcpResult = withContext(Dispatchers.IO) {
-            val hosts = listOf("1.1.1.1" to 443, "8.8.8.8" to 443)
+            val hosts = listOf(
+                "1.1.1.1:443" to byteArrayOf(1, 1, 1, 1),
+                "8.8.8.8:443" to byteArrayOf(8, 8, 8, 8)
+            )
             var bestMs: Long? = null
             var reachedHost = ""
-            for ((host, port) in hosts) {
+            for ((label, ipBytes) in hosts) {
                 try {
                     val start = System.currentTimeMillis()
                     Socket().use { sock ->
-                        sock.connect(InetSocketAddress(host, port), 2000)
+                        val addr = InetAddress.getByAddress(ipBytes)
+                        sock.connect(InetSocketAddress(addr, 443), 2000)
                     }
                     val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                     bestMs = elapsed
-                    reachedHost = "$host:$port"
+                    reachedHost = label
                     break
                 } catch (_: Throwable) {
                 }

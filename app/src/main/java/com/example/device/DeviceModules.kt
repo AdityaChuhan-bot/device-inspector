@@ -632,44 +632,48 @@ class DeviceModules(private val context: Context) {
                     wifiStatus = "Connected"
                     netType = "Wi-Fi"
 
-                    if (wm != null) {
+                    val info: android.net.wifi.WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        (caps.transportInfo as? android.net.wifi.WifiInfo) ?: run {
+                            @Suppress("DEPRECATION")
+                            try { wm?.connectionInfo } catch (_: Throwable) { null }
+                        }
+                    } else {
                         @Suppress("DEPRECATION")
-                        val info = try { wm.connectionInfo } catch (_: Throwable) { null }
-                        if (info != null) {
-                            val rawSsid = info.ssid?.trim('"')
-                            wifiSsid = if (!rawSsid.isNullOrBlank() && rawSsid != "<unknown ssid>" && rawSsid != "0x") {
-                                rawSsid
+                        try { wm?.connectionInfo } catch (_: Throwable) { null }
+                    }
+                    if (info != null) {
+                        val rawSsid = info.ssid?.trim('"')
+                        wifiSsid = if (!rawSsid.isNullOrBlank() && rawSsid != "<unknown ssid>" && rawSsid != "0x") {
+                            rawSsid
+                        } else {
+                            "Hidden / Permission Restricted"
+                        }
+
+                        wifiBssid = info.bssid?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
+                            ?: "Restricted by OS"
+
+                        val rssi = info.rssi
+                        if (rssi in -120..-1) {
+                            wifiRssi = rssi
+                            val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+                                try { wm.calculateSignalLevel(rssi) } catch (_: Throwable) { ((rssi + 100) / 11).coerceIn(0, 4) }
                             } else {
-                                "Hidden / Permission Restricted"
+                                ((rssi + 100) / 11).coerceIn(0, 4)
                             }
+                            wifiBars = bars
+                            wifiPct = ((rssi + 100) * 2).coerceIn(0, 100)
+                            signalStr = "$rssi dBm"
+                        }
 
-                            wifiBssid = info.bssid?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
-                                ?: "Restricted by OS"
-
-                            val rssi = info.rssi
-                            if (rssi in -120..-1) {
-                                wifiRssi = rssi
-                                val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                    try { wm.calculateSignalLevel(rssi) } catch (_: Throwable) { WifiManager.calculateSignalLevel(rssi, 5) }
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    WifiManager.calculateSignalLevel(rssi, 5)
-                                }
-                                wifiBars = bars
-                                wifiPct = ((rssi + 100) * 2).coerceIn(0, 100)
-                                signalStr = "$rssi dBm"
-                            }
-
-                            if (info.linkSpeed > 0) {
-                                wifiSpeed = info.linkSpeed
-                            }
-                            val freq = info.frequency
-                            if (freq > 0) {
-                                wifiFreqGhz = when {
-                                    freq >= 5925 -> String.format(Locale.getDefault(), "%.2f GHz (6 GHz)", freq / 1000f)
-                                    freq >= 4900 -> String.format(Locale.getDefault(), "%.2f GHz (5 GHz)", freq / 1000f)
-                                    else -> String.format(Locale.getDefault(), "%.2f GHz (2.4 GHz)", freq / 1000f)
-                                }
+                        if (info.linkSpeed > 0) {
+                            wifiSpeed = info.linkSpeed
+                        }
+                        val freq = info.frequency
+                        if (freq > 0) {
+                            wifiFreqGhz = when {
+                                freq >= 5925 -> String.format(Locale.getDefault(), "%.2f GHz (6 GHz)", freq / 1000f)
+                                freq >= 4900 -> String.format(Locale.getDefault(), "%.2f GHz (5 GHz)", freq / 1000f)
+                                else -> String.format(Locale.getDefault(), "%.2f GHz (2.4 GHz)", freq / 1000f)
                             }
                         }
                     }
