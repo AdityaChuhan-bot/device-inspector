@@ -36,7 +36,13 @@ data class CameraLensInfo(
     val focalLengthsMm: String,
     val hasFlash: Boolean,
     val hardwareLevel: String,
-    val capabilities: List<String>
+    val capabilities: List<String>,
+    val isLogicalMultiCamera: Boolean = false,
+    val isPhysicalSubCamera: Boolean = false,
+    val parentLogicalId: String? = null,
+    val physicalCameraIds: List<String> = emptyList(),
+    val equivalentFocalLength35mm: String = "Unavailable",
+    val lensRole: String = "Standard"
 )
 
 data class ExtendedDisplayInfo(
@@ -140,92 +146,194 @@ class HardwareCapabilitiesProvider(private val context: Context) {
     fun getCameraModules(): List<CameraLensInfo> {
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return emptyList()
         return try {
-            cm.cameraIdList.mapNotNull { id ->
-                try {
-                    val chars = cm.getCameraCharacteristics(id)
-                    val facingInt = chars.get(CameraCharacteristics.LENS_FACING)
-                    val facing = when (facingInt) {
-                        CameraCharacteristics.LENS_FACING_BACK -> "Rear Camera"
-                        CameraCharacteristics.LENS_FACING_FRONT -> "Front Camera"
-                        CameraCharacteristics.LENS_FACING_EXTERNAL -> "External Camera"
-                        else -> "Camera #$id"
-                    }
+            val seenIds = linkedSetOf<String>()
+            val discovered = mutableListOf<CameraLensInfo>()
+            val publicIds = try { cm.cameraIdList.toList() } catch (_: Throwable) { emptyList() }
 
-                    val pixelRect = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-                    val mpStr: String
-                    val arrayStr: String
-                    if (pixelRect != null && pixelRect.width > 0 && pixelRect.height > 0) {
-                        val mp = (pixelRect.width.toLong() * pixelRect.height.toLong()) / 1_000_000.0
-                        mpStr = String.format(Locale.getDefault(), "%.1f MP", mp)
-                        arrayStr = "${pixelRect.width} × ${pixelRect.height}"
-                    } else {
-                        mpStr = "Unavailable"
-                        arrayStr = "Unavailable"
-                    }
+            // 1. Read all logical/public IDs reported by CameraManager.cameraIdList
+            for (id in publicIds) {
+                if (!seenIds.add(id)) continue
+                val logicalInfo = readCameraLensInfo(
+                    cm = cm,
+                    id = id,
+                    isPhysicalSubCamera = false,
+                    parentLogicalId = null
+                ) ?: continue
+                discovered.add(logicalInfo)
 
-                    val physSize = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-                    val physStr = if (physSize != null) {
-                        String.format(Locale.getDefault(), "%.2f × %.2f mm", physSize.width, physSize.height)
-                    } else {
-                        "Unavailable"
-                    }
-
-                    val apertures = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
-                    val apertureStr = if (apertures != null && apertures.isNotEmpty()) {
-                        apertures.joinToString(", ") { String.format(Locale.getDefault(), "f/%.2f", it) }
-                    } else {
-                        "Unavailable"
-                    }
-
-                    val focals = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
-                    val focalStr = if (focals != null && focals.isNotEmpty()) {
-                        focals.joinToString(", ") { String.format(Locale.getDefault(), "%.2f mm", it) }
-                    } else {
-                        "Unavailable"
-                    }
-
-                    val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) ?: false
-
-                    val hwLevel = when (chars.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
-                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3 (Full + RAW/YUV)"
-                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
-                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
-                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "LEGACY"
-                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
-                        else -> "Standard"
-                    }
-
-                    val capsRaw = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                    val caps = capsRaw?.toList()?.mapNotNull { cap ->
-                        when (cap) {
-                            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW -> "RAW"
-                            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR -> "Manual Sensor"
-                            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING -> "Manual ISP"
-                            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT -> "Depth"
-                            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA -> "Multi-Camera"
-                            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MOTION_TRACKING -> "Motion Tracking"
-                            else -> null
-                        }
-                    }?.distinct() ?: emptyList()
-
-                    CameraLensInfo(
-                        id = id,
-                        facing = facing,
-                        megapixels = mpStr,
-                        pixelArray = arrayStr,
-                        physicalSizeMm = physStr,
-                        apertures = apertureStr,
-                        focalLengthsMm = focalStr,
-                        hasFlash = hasFlash,
-                        hardwareLevel = hwLevel,
-                        capabilities = caps
+                // 2. Enumerate hidden physical lenses grouped inside logical multi-cameras (API 28+)
+                for (physId in logicalInfo.physicalCameraIds) {
+                    if (!seenIds.add(physId)) continue
+                    val physInfo = readCameraLensInfo(
+                        cm = cm,
+                        id = physId,
+                        isPhysicalSubCamera = true,
+                        parentLogicalId = id
                     )
-                } catch (_: Throwable) {
-                    null
+                    if (physInfo != null) {
+                        discovered.add(physInfo)
+                    }
                 }
             }
+
+            // 3. Probe low numeric auxiliary IDs (0..7) in case OEM firmware exposes characteristics
+            //    for auxiliary lenses (e.g., ultra-wide / telephoto / macro) omitted from cameraIdList.
+            for (candidate in 0..7) {
+                val id = candidate.toString()
+                if (!seenIds.add(id)) continue
+                val auxInfo = readCameraLensInfo(
+                    cm = cm,
+                    id = id,
+                    isPhysicalSubCamera = true,
+                    parentLogicalId = null
+                )
+                if (auxInfo != null) {
+                    discovered.add(auxInfo)
+                    for (physId in auxInfo.physicalCameraIds) {
+                        if (!seenIds.add(physId)) continue
+                        readCameraLensInfo(
+                            cm = cm,
+                            id = physId,
+                            isPhysicalSubCamera = true,
+                            parentLogicalId = id
+                        )?.let { discovered.add(it) }
+                    }
+                }
+            }
+
+            discovered
         } catch (_: Throwable) {
             emptyList()
+        }
+    }
+
+    private fun readCameraLensInfo(
+        cm: CameraManager,
+        id: String,
+        isPhysicalSubCamera: Boolean,
+        parentLogicalId: String?
+    ): CameraLensInfo? {
+        return try {
+            val chars = cm.getCameraCharacteristics(id)
+            val facingInt = chars.get(CameraCharacteristics.LENS_FACING)
+            val facing = when (facingInt) {
+                CameraCharacteristics.LENS_FACING_BACK -> "Rear Camera"
+                CameraCharacteristics.LENS_FACING_FRONT -> "Front Camera"
+                CameraCharacteristics.LENS_FACING_EXTERNAL -> "External Camera"
+                else -> "Camera #$id"
+            }
+
+            val pixelRect = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+            val mpStr: String
+            val arrayStr: String
+            if (pixelRect != null && pixelRect.width > 0 && pixelRect.height > 0) {
+                val mp = (pixelRect.width.toLong() * pixelRect.height.toLong()) / 1_000_000.0
+                mpStr = String.format(Locale.getDefault(), "%.1f MP", mp)
+                arrayStr = "${pixelRect.width} × ${pixelRect.height}"
+            } else {
+                mpStr = "Unavailable"
+                arrayStr = "Unavailable"
+            }
+
+            val physSize = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            val physStr = if (physSize != null && physSize.width > 0f && physSize.height > 0f) {
+                String.format(Locale.getDefault(), "%.2f × %.2f mm", physSize.width, physSize.height)
+            } else {
+                "Unavailable"
+            }
+
+            val apertures = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
+            val apertureStr = if (apertures != null && apertures.isNotEmpty()) {
+                apertures.joinToString(", ") { String.format(Locale.getDefault(), "f/%.2f", it) }
+            } else {
+                "Unavailable"
+            }
+
+            val focals = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+            val focalStr = if (focals != null && focals.isNotEmpty()) {
+                focals.joinToString(", ") { String.format(Locale.getDefault(), "%.2f mm", it) }
+            } else {
+                "Unavailable"
+            }
+
+            val equiv35mmVal: Double? = if (
+                focals != null && focals.isNotEmpty() &&
+                physSize != null && physSize.width > 0f && physSize.height > 0f
+            ) {
+                val sensorDiag = sqrt(
+                    physSize.width.toDouble() * physSize.width.toDouble() +
+                        physSize.height.toDouble() * physSize.height.toDouble()
+                )
+                if (sensorDiag > 0.1) focals[0].toDouble() * (43.2666 / sensorDiag) else null
+            } else {
+                null
+            }
+            val equiv35mmStr = equiv35mmVal?.let {
+                String.format(Locale.getDefault(), "~%.0f mm (35mm eq.)", it)
+            } ?: "Unavailable"
+
+            val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) ?: false
+
+            val hwLevel = when (chars.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3 (Full + RAW/YUV)"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "LEGACY"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
+                else -> "Standard"
+            }
+
+            val capsRaw = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+            val caps = capsRaw?.toList()?.mapNotNull { cap ->
+                when (cap) {
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW -> "RAW"
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR -> "Manual Sensor"
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING -> "Manual ISP"
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT -> "Depth"
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA -> "Multi-Camera"
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MOTION_TRACKING -> "Motion Tracking"
+                    else -> null
+                }
+            }?.distinct() ?: emptyList()
+
+            val physicalIds = try {
+                chars.physicalCameraIds?.toList()?.sorted() ?: emptyList()
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            val isLogicalMulti = physicalIds.isNotEmpty() || caps.contains("Multi-Camera")
+
+            val lensRole = when {
+                isLogicalMulti && !isPhysicalSubCamera -> "Logical Multi-Camera Array"
+                facingInt == CameraCharacteristics.LENS_FACING_FRONT -> "Selfie / Front"
+                facingInt == CameraCharacteristics.LENS_FACING_EXTERNAL -> "External Lens"
+                caps.contains("Depth") -> "Depth Sensor"
+                equiv35mmVal != null && equiv35mmVal < 20.0 -> "Ultra-Wide"
+                equiv35mmVal != null && equiv35mmVal > 45.0 -> "Telephoto"
+                equiv35mmVal != null -> "Wide / Main"
+                else -> if (isPhysicalSubCamera) "Auxiliary Lens" else "Standard"
+            }
+
+            CameraLensInfo(
+                id = id,
+                facing = facing,
+                megapixels = mpStr,
+                pixelArray = arrayStr,
+                physicalSizeMm = physStr,
+                apertures = apertureStr,
+                focalLengthsMm = focalStr,
+                hasFlash = hasFlash,
+                hardwareLevel = hwLevel,
+                capabilities = caps,
+                isLogicalMultiCamera = isLogicalMulti,
+                isPhysicalSubCamera = isPhysicalSubCamera,
+                parentLogicalId = parentLogicalId,
+                physicalCameraIds = physicalIds,
+                equivalentFocalLength35mm = equiv35mmStr,
+                lensRole = lensRole
+            )
+        } catch (_: Throwable) {
+            null
         }
     }
 

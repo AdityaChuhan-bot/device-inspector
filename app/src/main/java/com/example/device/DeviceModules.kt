@@ -6,8 +6,11 @@ import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -20,6 +23,7 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 import java.io.File
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -125,7 +129,13 @@ data class BatteryInfo(
     val outgoingWatts: Float?,
     val chargePercentPerHour: Float?,
     val drainPercentPerHour: Float?,
-    val chargingSpeedLabel: String
+    val chargingSpeedLabel: String,
+    val fullChargeCapacityMah: Double? = null,
+    val estimatedHealthPercent: Float? = null,
+    val wearPercent: Float? = null,
+    val wearSource: String = "Unavailable",
+    val wearRating: String = "Unavailable",
+    val wearNote: String? = null
 )
 
 data class ThermalZoneEntry(
@@ -207,7 +217,36 @@ data class DisplayInfo(
 
 class DeviceModules(private val context: Context) {
 
+    private data class CachedLinkSnapshot(
+        val interfaceName: String = "Unavailable",
+        val ipAddress: String = "Unavailable",
+        val dnsServers: List<String> = emptyList()
+    )
+
     private val systemInfoProvider = SystemInfoProvider(context)
+    private val connectivityManager: ConnectivityManager? by lazy {
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }
+    private val wifiManager: WifiManager? by lazy {
+        context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    }
+    private val telephonyManager: TelephonyManager? by lazy {
+        context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+    }
+
+    @Volatile
+    private var cachedCaps: NetworkCapabilities? = null
+
+    @Volatile
+    private var cachedLink: CachedLinkSnapshot = CachedLinkSnapshot()
+
+    @Volatile
+    private var cachedCarrierName: String? = null
+
+    @Volatile
+    private var callbackRegistered: Boolean = false
+
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private fun getKernelVersion(): String {
         return try {
@@ -486,6 +525,75 @@ class DeviceModules(private val context: Context) {
             ((absCurrentMa.toFloat() / designCap.toFloat()) * 100f)
         } else null
 
+        // --- Honest Battery Wear & Tear Telemetry ---
+        val kernelCycleCount = cycleCount ?: listOf(
+            "/sys/class/power_supply/battery/cycle_count",
+            "/sys/class/power_supply/bms/cycle_count"
+        ).firstNotNullOfOrNull { path ->
+            readSystemFile(path)?.toIntOrNull()?.takeIf { it in 0..10_000 }
+        }
+
+        val kernelChargeFullMah = listOf(
+            "/sys/class/power_supply/battery/charge_full",
+            "/sys/class/power_supply/bms/charge_full"
+        ).firstNotNullOfOrNull { path ->
+            readCapacityMahFromSysfs(path)
+        }
+
+        val kernelDesignMah = listOf(
+            "/sys/class/power_supply/battery/charge_full_design",
+            "/sys/class/power_supply/bms/charge_full_design"
+        ).firstNotNullOfOrNull { path ->
+            readCapacityMahFromSysfs(path)
+        }
+
+        val effectiveDesignMah = kernelDesignMah ?: designCap
+
+        val fullChargeMah: Double?
+        val wearSource: String
+        val wearNote: String?
+        if (kernelChargeFullMah != null && effectiveDesignMah != null && effectiveDesignMah > 0.0) {
+            fullChargeMah = kernelChargeFullMah
+            wearSource = "Measured · kernel charge_full"
+            wearNote = null
+        } else if (chargeCounterMah != null && percentage != null && percentage >= 10 && effectiveDesignMah != null && effectiveDesignMah > 0.0) {
+            val projectedFull = chargeCounterMah / (percentage / 100.0)
+            if (projectedFull in 300.0..30_000.0) {
+                fullChargeMah = projectedFull
+                wearSource = "Calculated · CHARGE_COUNTER ÷ %"
+                wearNote = when {
+                    percentage < 25 -> "Estimate is noisier below 25% charge; re-check after a full charge for better accuracy."
+                    (projectedFull / effectiveDesignMah) < 0.6 -> "Reading is under 60% of design capacity — may indicate heavy wear or dual-cell battery reporting."
+                    isPluggedIn -> "Estimated while plugged in; check while discharging after a full charge for steadier results."
+                    else -> "Estimated from current OS charge counter divided by battery percentage vs reported design capacity."
+                }
+            } else {
+                fullChargeMah = null
+                wearSource = "Unavailable"
+                wearNote = "OS reported an out-of-range charge counter value for wear estimation."
+            }
+        } else {
+            fullChargeMah = null
+            wearSource = "Unavailable"
+            wearNote = "Your device restricts kernel charge_full nodes and does not expose enough BatteryManager data to estimate wear."
+        }
+
+        val estHealthPct: Float? = if (fullChargeMah != null && effectiveDesignMah != null && effectiveDesignMah > 0.0) {
+            ((fullChargeMah / effectiveDesignMah) * 100.0).toFloat().coerceIn(0f, 120f)
+        } else null
+
+        val wearPct: Float? = estHealthPct?.let { (100f - it).coerceIn(0f, 100f) }
+
+        val wearRating = when {
+            estHealthPct == null -> "Unavailable"
+            estHealthPct < 60f && wearSource.startsWith("Calculated") -> "Check (Dual-Cell?)"
+            estHealthPct >= 92f -> "Minimal Wear"
+            estHealthPct >= 84f -> "Mild Wear"
+            estHealthPct >= 75f -> "Moderate Wear"
+            estHealthPct >= 60f -> "Heavy Wear"
+            else -> "Degraded"
+        }
+
         val speedLabel = when {
             chargingStatus == "Full" -> "Full"
             isActivelyCharging && incomingW != null -> String.format(Locale.getDefault(), "Charging (%.1f W)", incomingW)
@@ -506,21 +614,33 @@ class DeviceModules(private val context: Context) {
             powerSource = powerSource,
             healthStatus = healthStatus,
             technology = tech,
-            designCapacityMah = designCap,
+            designCapacityMah = effectiveDesignMah,
             chargeCounterMah = chargeCounterMah,
             currentAmperageMa = currentNowMa,
             averageAmperageMa = currentAvgMa,
             wattageWatts = wattageW,
             energyCounterMwh = energyCounterMwh,
-            cycleCount = cycleCount,
+            cycleCount = kernelCycleCount,
             incomingCurrentMa = incomingMa,
             outgoingCurrentMa = outgoingMa,
             incomingWatts = incomingW,
             outgoingWatts = outgoingW,
             chargePercentPerHour = chargePctPerHour,
             drainPercentPerHour = drainPctPerHour,
-            chargingSpeedLabel = speedLabel
+            chargingSpeedLabel = speedLabel,
+            fullChargeCapacityMah = fullChargeMah,
+            estimatedHealthPercent = estHealthPct,
+            wearPercent = wearPct,
+            wearSource = wearSource,
+            wearRating = wearRating,
+            wearNote = wearNote
         )
+    }
+
+    private fun readCapacityMahFromSysfs(path: String): Double? {
+        val raw = readSystemFile(path)?.toDoubleOrNull() ?: return null
+        val mah = if (raw > 20_000.0) raw / 1000.0 else raw
+        return mah.takeIf { it in 300.0..30_000.0 }
     }
 
     fun getPhoneThermalZones(batInfoOverride: BatteryInfo? = null): PhoneThermalZones {
@@ -591,17 +711,118 @@ class DeviceModules(private val context: Context) {
     private var lastTxBytes = -1L
     private var lastStatsTime = -1L
 
-    fun getNetworkInfo(): NetworkInfo {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+    private fun ensureNetworkCallbackRegistered() {
+        if (callbackRegistered) return
+        val cm = connectivityManager ?: return
+        synchronized(this) {
+            if (callbackRegistered) return
+            try {
+                val activeNet = cm.activeNetwork
+                if (activeNet != null) {
+                    cachedCaps = cm.getNetworkCapabilities(activeNet)
+                    cachedLink = parseLinkProperties(cm.getLinkProperties(activeNet))
+                }
+                val callback = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        // Capabilities and link callbacks immediately follow on modern Android.
+                    }
+
+                    override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                        cachedCaps = networkCapabilities
+                    }
+
+                    override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                        cachedLink = parseLinkProperties(linkProperties)
+                    }
+
+                    override fun onLost(network: Network) {
+                        cachedCaps = null
+                        cachedLink = CachedLinkSnapshot()
+                    }
+                }
+                cm.registerDefaultNetworkCallback(callback)
+                networkCallback = callback
+                callbackRegistered = true
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun parseLinkProperties(linkProps: LinkProperties?): CachedLinkSnapshot {
+        if (linkProps == null) return CachedLinkSnapshot()
+        val ifaceName = linkProps.interfaceName ?: "Unavailable"
+        val dnsServers = linkProps.dnsServers.mapNotNull { formatInetAddressNumeric(it) }.distinct()
+        val linkAddrs = linkProps.linkAddresses
+        val ipv4 = linkAddrs
+            .map { it.address }
+            .firstOrNull { !it.isLoopbackAddress && it is Inet4Address }
+        val fallbackAddr = linkAddrs
+            .map { it.address }
+            .firstOrNull { !it.isLoopbackAddress }
+        val ipAddr = ipv4?.let { formatInetAddressNumeric(it) }
+            ?: fallbackAddr?.let { formatInetAddressNumeric(it) }
+            ?: "Unavailable"
+        return CachedLinkSnapshot(
+            interfaceName = ifaceName,
+            ipAddress = ipAddr,
+            dnsServers = dnsServers
+        )
+    }
+
+    private fun formatInetAddressNumeric(address: java.net.InetAddress): String? {
+        return try {
+            val bytes = address.address ?: return null
+            when (address) {
+                is Inet4Address -> if (bytes.size == 4) {
+                    "${bytes[0].toInt() and 0xFF}.${bytes[1].toInt() and 0xFF}.${bytes[2].toInt() and 0xFF}.${bytes[3].toInt() and 0xFF}"
+                } else null
+                is Inet6Address -> if (bytes.size == 16) {
+                    val groups = (0 until 8).map { i ->
+                        val hi = (bytes[i * 2].toInt() and 0xFF) shl 8
+                        val lo = bytes[i * 2 + 1].toInt() and 0xFF
+                        Integer.toHexString(hi or lo)
+                    }
+                    groups.joinToString(":")
+                } else null
+                else -> null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun release() {
+        val cm = connectivityManager
+        val cb = networkCallback
+        if (cm != null && cb != null) {
+            try {
+                cm.unregisterNetworkCallback(cb)
+            } catch (_: Throwable) {
+            }
+        }
+        networkCallback = null
+        callbackRegistered = false
+    }
+
+    fun getNetworkInfo(forceRefresh: Boolean = false): NetworkInfo {
+        ensureNetworkCallbackRegistered()
+        val cm = connectivityManager
+        val wm = wifiManager
+        val tm = telephonyManager
+
+        if (forceRefresh && cm != null) {
+            try {
+                val activeNet = cm.activeNetwork
+                cachedCaps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+                cachedLink = parseLinkProperties(if (activeNet != null) cm.getLinkProperties(activeNet) else null)
+                cachedCarrierName = null
+            } catch (_: Throwable) {
+            }
+        }
 
         var wifiStatus = "Disconnected"
         var mobileDataStatus = "Disconnected"
         var netType = "Offline"
-        var ipAddr = "Unavailable"
-        var dnsServers = emptyList<String>()
-        var ifaceName = "Unavailable"
         var signalStr = "Unavailable"
 
         var wifiSsid = "Unavailable"
@@ -615,95 +836,76 @@ class DeviceModules(private val context: Context) {
         var isCellularConnected = false
         var isVpnActive = false
         var isValidated = false
-        val carrierName = try { tm?.networkOperatorName?.takeIf { it.isNotBlank() } ?: "Unavailable" } catch (_: Exception) { "Unavailable" }
+        val carrierName = cachedCarrierName ?: (try {
+            tm?.networkOperatorName?.takeIf { it.isNotBlank() } ?: "Unavailable"
+        } catch (_: Exception) {
+            "Unavailable"
+        }).also { cachedCarrierName = it }
         var isInternet = false
 
-        if (cm != null) {
-            val activeNet = cm.activeNetwork
-            val caps = cm.getNetworkCapabilities(activeNet)
+        val caps = cachedCaps
+        val linkSnapshot = cachedLink
 
-            if (caps != null) {
-                isInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                isVpnActive = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        if (caps != null) {
+            isInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            isVpnActive = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
 
-                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                    isWifiConnected = true
-                    wifiStatus = "Connected"
-                    netType = "Wi-Fi"
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                isWifiConnected = true
+                wifiStatus = "Connected"
+                netType = "Wi-Fi"
 
-                    val info: android.net.wifi.WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        (caps.transportInfo as? android.net.wifi.WifiInfo) ?: run {
-                            @Suppress("DEPRECATION")
-                            try { wm?.connectionInfo } catch (_: Throwable) { null }
-                        }
+                val info: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    caps.transportInfo as? WifiInfo
+                } else {
+                    @Suppress("DEPRECATION")
+                    try { wm?.connectionInfo } catch (_: Throwable) { null }
+                }
+                if (info != null) {
+                    val rawSsid = info.ssid?.trim('"')
+                    wifiSsid = if (!rawSsid.isNullOrBlank() && rawSsid != "<unknown ssid>" && rawSsid != "0x") {
+                        rawSsid
                     } else {
-                        @Suppress("DEPRECATION")
-                        try { wm?.connectionInfo } catch (_: Throwable) { null }
+                        "Hidden / Permission Restricted"
                     }
-                    if (info != null) {
-                        val rawSsid = info.ssid?.trim('"')
-                        wifiSsid = if (!rawSsid.isNullOrBlank() && rawSsid != "<unknown ssid>" && rawSsid != "0x") {
-                            rawSsid
+
+                    wifiBssid = info.bssid?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
+                        ?: "Restricted by OS"
+
+                    val rssi = info.rssi
+                    if (rssi in -120..-1) {
+                        wifiRssi = rssi
+                        val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+                            try { wm.calculateSignalLevel(rssi) } catch (_: Throwable) { ((rssi + 100) / 11).coerceIn(0, 4) }
                         } else {
-                            "Hidden / Permission Restricted"
+                            ((rssi + 100) / 11).coerceIn(0, 4)
                         }
+                        wifiBars = bars
+                        wifiPct = ((rssi + 100) * 2).coerceIn(0, 100)
+                        signalStr = "$rssi dBm"
+                    }
 
-                        wifiBssid = info.bssid?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
-                            ?: "Restricted by OS"
-
-                        val rssi = info.rssi
-                        if (rssi in -120..-1) {
-                            wifiRssi = rssi
-                            val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
-                                try { wm.calculateSignalLevel(rssi) } catch (_: Throwable) { ((rssi + 100) / 11).coerceIn(0, 4) }
-                            } else {
-                                ((rssi + 100) / 11).coerceIn(0, 4)
-                            }
-                            wifiBars = bars
-                            wifiPct = ((rssi + 100) * 2).coerceIn(0, 100)
-                            signalStr = "$rssi dBm"
-                        }
-
-                        if (info.linkSpeed > 0) {
-                            wifiSpeed = info.linkSpeed
-                        }
-                        val freq = info.frequency
-                        if (freq > 0) {
-                            wifiFreqGhz = when {
-                                freq >= 5925 -> String.format(Locale.getDefault(), "%.2f GHz (6 GHz)", freq / 1000f)
-                                freq >= 4900 -> String.format(Locale.getDefault(), "%.2f GHz (5 GHz)", freq / 1000f)
-                                else -> String.format(Locale.getDefault(), "%.2f GHz (2.4 GHz)", freq / 1000f)
-                            }
+                    if (info.linkSpeed > 0) {
+                        wifiSpeed = info.linkSpeed
+                    }
+                    val freq = info.frequency
+                    if (freq > 0) {
+                        wifiFreqGhz = when {
+                            freq >= 5925 -> String.format(Locale.getDefault(), "%.2f GHz (6 GHz)", freq / 1000f)
+                            freq >= 4900 -> String.format(Locale.getDefault(), "%.2f GHz (5 GHz)", freq / 1000f)
+                            else -> String.format(Locale.getDefault(), "%.2f GHz (2.4 GHz)", freq / 1000f)
                         }
                     }
-                } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                    isCellularConnected = true
-                    mobileDataStatus = "Connected"
-                    netType = getCellularTypeString(tm)
-                    signalStr = if (carrierName != "Unavailable") "$netType ($carrierName)" else netType
-                } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-                    netType = "Ethernet"
-                    signalStr = "Wired"
                 }
-            }
-
-            try {
-                val activeNet = cm.activeNetwork
-                val linkProps = if (activeNet != null) cm.getLinkProperties(activeNet) else null
-                if (linkProps != null) {
-                    ifaceName = linkProps.interfaceName ?: "Unavailable"
-                    dnsServers = linkProps.dnsServers.mapNotNull { it.hostAddress }.distinct()
-                    val linkAddrs = linkProps.linkAddresses
-                    val ipv4 = linkAddrs
-                        .map { it.address }
-                        .firstOrNull { !it.isLoopbackAddress && it is Inet4Address && !it.hostAddress.isNullOrBlank() }
-                    val fallbackAddr = linkAddrs
-                        .map { it.address }
-                        .firstOrNull { !it.isLoopbackAddress && !it.hostAddress.isNullOrBlank() }
-                    ipAddr = ipv4?.hostAddress ?: fallbackAddr?.hostAddress ?: "Unavailable"
-                }
-            } catch (_: Exception) {
+            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                isCellularConnected = true
+                mobileDataStatus = "Connected"
+                netType = getCellularTypeString(tm)
+                signalStr = if (carrierName != "Unavailable") "$netType ($carrierName)" else netType
+            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                netType = "Ethernet"
+                signalStr = "Wired"
             }
         }
 
@@ -729,9 +931,9 @@ class DeviceModules(private val context: Context) {
         return NetworkInfo(
             wifiStatus = wifiStatus,
             mobileDataStatus = mobileDataStatus,
-            ipAddress = ipAddr,
-            dnsServers = dnsServers,
-            interfaceName = ifaceName,
+            ipAddress = linkSnapshot.ipAddress,
+            dnsServers = linkSnapshot.dnsServers,
+            interfaceName = linkSnapshot.interfaceName,
             signalStrength = signalStr,
             networkType = netType,
             wifiSsid = wifiSsid,

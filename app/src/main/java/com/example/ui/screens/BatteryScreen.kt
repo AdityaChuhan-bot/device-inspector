@@ -196,6 +196,90 @@ fun BatteryScreen(
                 }
             }
 
+            // Battery Wear & Tear (Honest measured kernel data or labeled CHARGE_COUNTER estimate)
+            item {
+                val healthPct = batteryInfo.estimatedHealthPercent
+                val wearPct = batteryInfo.wearPercent
+                val wearColor = when {
+                    healthPct == null -> colors.textMuted
+                    batteryInfo.wearRating.startsWith("Check") -> colors.warning
+                    healthPct >= 88f -> colors.success
+                    healthPct >= 75f -> colors.warning
+                    else -> colors.error
+                }
+                val wearStatus = when {
+                    healthPct == null -> TelemetryStatus.UNAVAILABLE
+                    batteryInfo.wearRating.startsWith("Check") -> TelemetryStatus.WARNING
+                    healthPct >= 88f -> TelemetryStatus.OPTIMAL
+                    healthPct >= 75f -> TelemetryStatus.WARNING
+                    else -> TelemetryStatus.ERROR
+                }
+                PrecisionCard(modifier = Modifier.testTag("battery_wear_card")) {
+                    SectionHeader(
+                        title = "Battery Wear & Tear",
+                        subtitle = batteryInfo.wearSource,
+                        trailing = {
+                            StatusPill(
+                                label = batteryInfo.wearRating,
+                                status = wearStatus
+                            )
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ArcGauge(
+                            progress = ((healthPct ?: 0f) / 100f).coerceIn(0f, 1f),
+                            valueText = healthPct?.let { String.format(Locale.getDefault(), "%.0f%%", it.coerceAtMost(100f)) } ?: "N/A",
+                            unitText = if (healthPct != null) "HEALTH" else "OS N/A",
+                            label = "CONDITION",
+                            size = 108.dp,
+                            strokeWidth = 7.dp,
+                            accentColor = wearColor
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            SpecRow(
+                                label = "Estimated Wear",
+                                value = wearPct?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "Unavailable",
+                                isUnavailable = wearPct == null,
+                                hapticsEnabled = prefs.hapticsEnabled
+                            )
+                            SpecRow(
+                                label = "Full vs Design",
+                                value = if (batteryInfo.fullChargeCapacityMah != null && batteryInfo.designCapacityMah != null) {
+                                    String.format(
+                                        Locale.getDefault(),
+                                        "%.0f / %.0f mAh",
+                                        batteryInfo.fullChargeCapacityMah,
+                                        batteryInfo.designCapacityMah
+                                    )
+                                } else "Unavailable",
+                                isUnavailable = batteryInfo.fullChargeCapacityMah == null,
+                                hapticsEnabled = prefs.hapticsEnabled
+                            )
+                            SpecRow(
+                                label = "Cycle Count",
+                                value = batteryInfo.cycleCount?.let { "$it cycles" } ?: "Unavailable",
+                                isUnavailable = batteryInfo.cycleCount == null,
+                                hapticsEnabled = prefs.hapticsEnabled,
+                                showDivider = false
+                            )
+                        }
+                    }
+                    if (!batteryInfo.wearNote.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = batteryInfo.wearNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted
+                        )
+                    }
+                }
+            }
+
             // Capacity & Lifecycle (Strict honesty — never fabricate cycle count or health %)
             item {
                 PrecisionCard {
@@ -228,7 +312,7 @@ fun BatteryScreen(
                         label = "Battery Cycle Count",
                         value = batteryInfo.cycleCount?.toString() ?: "Unavailable (OS / API 34+ only)",
                         isUnavailable = batteryInfo.cycleCount == null,
-                        tag = "Measured · EXTRA_CYCLE_COUNT",
+                        tag = "Measured · EXTRA_CYCLE_COUNT / sysfs",
                         hapticsEnabled = prefs.hapticsEnabled
                     )
                     SpecRow(

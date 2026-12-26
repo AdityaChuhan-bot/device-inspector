@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,26 +23,26 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.device.BenchmarkRunRecord
 import com.example.device.BenchmarkState
 import com.example.device.BenchmarkStatus
 import com.example.ui.components.ArcGauge
+import com.example.ui.components.MiniMonoStat
 import com.example.ui.components.PrecisionCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SpecRow
 import com.example.ui.components.StatusPill
+import com.example.ui.components.TelemetrySparkline
 import com.example.ui.components.TelemetryStatus
 import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.MonoTabularStyle
 import java.util.Locale
 
 @Composable
@@ -55,6 +54,13 @@ fun PerformanceScreen(
 ) {
     val colors = InspectorTheme.colors
     val isRunning = benchmarkState.status == BenchmarkStatus.RUNNING
+
+    val historySamples = remember(benchmarkState.history) {
+        benchmarkState.history.reversed().map { it.overallScore.toFloat() }
+    }
+    val bestScore = remember(benchmarkState.history) {
+        benchmarkState.history.maxOfOrNull { it.overallScore }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -72,7 +78,7 @@ fun PerformanceScreen(
 
         // Control & Composite Score Hero
         item {
-            PrecisionCard {
+            PrecisionCard(elevated = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -86,7 +92,7 @@ fun PerformanceScreen(
                         valueText = if (benchmarkState.overallScore > 0) benchmarkState.overallScore.toString() else "—",
                         unitText = if (isRunning) "${(benchmarkState.progress * 100).toInt()}%" else "INDEX",
                         label = "COMPOSITE",
-                        size = 114.dp,
+                        size = 118.dp,
                         strokeWidth = 7.dp
                     )
                     Spacer(modifier = Modifier.width(16.dp))
@@ -128,7 +134,7 @@ fun PerformanceScreen(
                             .fillMaxWidth()
                             .height(6.dp),
                         color = colors.accent,
-                        trackColor = colors.surfaceElevated
+                        trackColor = colors.surfaceSecondary
                     )
                 }
 
@@ -155,12 +161,18 @@ fun PerformanceScreen(
                             .testTag("start_benchmark_button"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
-                            contentColor = colors.onAccent
+                            contentColor = colors.onAccent,
+                            disabledContainerColor = colors.surfaceSecondary,
+                            disabledContentColor = colors.textMuted
                         ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
-                            text = if (isRunning) "Running..." else if (benchmarkState.status == BenchmarkStatus.COMPLETED) "Run Again" else "Start Benchmark",
+                            text = when {
+                                isRunning -> "Running..."
+                                benchmarkState.status == BenchmarkStatus.COMPLETED -> "Run Again"
+                                else -> "Run Benchmark"
+                            },
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -186,7 +198,7 @@ fun PerformanceScreen(
             item {
                 PrecisionCard {
                     SectionHeader(
-                        title = "Subsystem Breakdown",
+                        title = "Benchmark Breakdown",
                         subtitle = "Measured throughput & weighted compute indices"
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -198,6 +210,7 @@ fun PerformanceScreen(
                             benchmarkState.cpuScore,
                             benchmarkState.cpuSpeedOps / 1000.0
                         ),
+                        tag = "Measured",
                         hapticsEnabled = hapticsEnabled
                     )
                     SpecRow(
@@ -208,6 +221,7 @@ fun PerformanceScreen(
                             benchmarkState.ramScore,
                             benchmarkState.ramSpeedMbs
                         ),
+                        tag = "Measured",
                         hapticsEnabled = hapticsEnabled
                     )
                     SpecRow(
@@ -218,6 +232,7 @@ fun PerformanceScreen(
                             benchmarkState.storageScore,
                             benchmarkState.storageSpeedMbs
                         ),
+                        tag = "Measured",
                         hapticsEnabled = hapticsEnabled,
                         showDivider = false
                     )
@@ -230,7 +245,7 @@ fun PerformanceScreen(
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = colors.surfaceSecondary,
                     border = BorderStroke(1.dp, colors.border)
                 ) {
@@ -244,9 +259,7 @@ fun PerformanceScreen(
                         benchmarkState.logs.forEach { line ->
                             Text(
                                 text = line,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = JetBrainsMonoFamily
-                                ),
+                                style = MonoTabularStyle.merge(MaterialTheme.typography.bodySmall),
                                 color = colors.textPrimary
                             )
                             Spacer(modifier = Modifier.height(3.dp))
@@ -256,29 +269,49 @@ fun PerformanceScreen(
             }
         }
 
-        // Same-Device Run History & Comparison
+        // Run History Sparkline & Recorded Runs
         item {
             SectionHeader(
                 title = "Run History",
                 subtitle = if (benchmarkState.history.isEmpty()) {
-                    "Complete a benchmark run to track same-device consistency"
+                    "Complete benchmark runs to track consistency on this device"
                 } else {
-                    "Comparing ${benchmarkState.history.size} recorded run(s) on this device"
+                    "Comparing ${benchmarkState.history.size} recorded run(s) oldest to latest"
                 }
             )
         }
 
-        if (benchmarkState.history.size >= 2) {
-            item {
-                PrecisionCard {
-                    Text(
-                        text = "COMPOSITE INDEX TREND (OLDEST -> LATEST)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textSecondary
+        item {
+            PrecisionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    MiniMonoStat(
+                        label = "LATEST",
+                        value = benchmarkState.history.firstOrNull()?.overallScore?.toString() ?: "—",
+                        valueColor = colors.accent,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    BenchmarkHistoryChart(records = benchmarkState.history.reversed())
+                    MiniMonoStat(
+                        label = "BEST",
+                        value = bestScore?.toString() ?: "—",
+                        valueColor = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniMonoStat(
+                        label = "RUNS",
+                        value = benchmarkState.history.size.toString(),
+                        valueColor = colors.textSecondary
+                    )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                TelemetrySparkline(
+                    samples = historySamples,
+                    lineColor = colors.accent,
+                    height = 84.dp,
+                    emptyLabel = "Collecting samples..."
+                )
             }
         }
 
@@ -311,7 +344,7 @@ fun PerformanceScreen(
                                 run.ramScore,
                                 run.storageScore
                             ),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
+                            style = MonoTabularStyle.merge(MaterialTheme.typography.bodySmall),
                             color = colors.textSecondary
                         )
                     }
@@ -320,6 +353,7 @@ fun PerformanceScreen(
                             text = run.overallScore.toString(),
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = JetBrainsMonoFamily,
+                                fontFeatureSettings = "tnum",
                                 fontWeight = FontWeight.Bold
                             ),
                             color = colors.accent
@@ -338,35 +372,5 @@ fun PerformanceScreen(
         }
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
-    }
-}
-
-@Composable
-private fun BenchmarkHistoryChart(records: List<BenchmarkRunRecord>) {
-    val colors = InspectorTheme.colors
-    val maxScore = (records.maxOfOrNull { it.overallScore } ?: 1).coerceAtLeast(1)
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(92.dp)
-    ) {
-        val count = records.size
-        val slotW = size.width / count.coerceAtLeast(1)
-        val barW = (slotW * 0.52f).coerceIn(14f, 48f)
-
-        records.forEachIndexed { idx, rec ->
-            val ratio = (rec.overallScore.toFloat() / maxScore.toFloat()).coerceIn(0.08f, 1f)
-            val barH = size.height * ratio
-            val x = idx * slotW + (slotW - barW) / 2f
-            val y = size.height - barH
-
-            drawRoundRect(
-                color = if (idx == records.lastIndex) colors.accent else colors.surfaceElevated,
-                topLeft = Offset(x, y),
-                size = Size(barW, barH),
-                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-            )
-        }
     }
 }

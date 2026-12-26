@@ -55,6 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.MonoTabularStyle
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
@@ -92,7 +96,8 @@ fun PrecisionCard(
 ) {
     val colors = InspectorTheme.colors
     val bgColor = if (elevated) colors.surfaceElevated else colors.surfacePrimary
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val elevation = if (elevated) 4.dp else 1.dp
 
     if (onClick != null) {
         Surface(
@@ -100,6 +105,8 @@ fun PrecisionCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = bgColor,
+            tonalElevation = elevation,
+            shadowElevation = elevation,
             border = BorderStroke(1.dp, colors.border)
         ) {
             Column(
@@ -112,6 +119,8 @@ fun PrecisionCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             color = bgColor,
+            tonalElevation = elevation,
+            shadowElevation = elevation,
             border = BorderStroke(1.dp, colors.border)
         ) {
             Column(
@@ -139,7 +148,7 @@ fun SectionHeader(
             Text(
                 text = title.uppercase(Locale.getDefault()),
                 style = MaterialTheme.typography.labelMedium.copy(
-                    letterSpacing = 1.1.sp,
+                    letterSpacing = 1.15.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = colors.textSecondary,
@@ -181,12 +190,12 @@ fun StatusPill(
     }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = tint.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.35f))
+        shape = RoundedCornerShape(6.dp),
+        color = tint.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.36f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -204,6 +213,37 @@ fun StatusPill(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+fun MiniMonoStat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = InspectorTheme.colors.textPrimary
+) {
+    val colors = InspectorTheme.colors
+    Column(modifier = modifier) {
+        Text(
+            text = label.uppercase(Locale.getDefault()),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(1.dp))
+        Text(
+            text = value,
+            style = MonoTabularStyle.merge(
+                MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Medium
+                )
+            ),
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -256,7 +296,7 @@ fun SpecRow(
         ) {
             Column(
                 modifier = Modifier
-                    .weight(0.44f)
+                    .weight(0.45f)
                     .padding(end = 12.dp)
             ) {
                 Text(
@@ -267,27 +307,35 @@ fun SpecRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!tag.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = tag.uppercase(Locale.getDefault()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                        maxLines = 1
-                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = colors.surfaceSecondary,
+                        border = BorderStroke(1.dp, colors.borderSubtle)
+                    ) {
+                        Text(
+                            text = tag.uppercase(Locale.getDefault()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
 
             Row(
-                modifier = Modifier.weight(0.56f),
+                modifier = Modifier.weight(0.55f),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontFeatureSettings = "tnum",
-                        fontWeight = if (isUnavailable) FontWeight.Normal else FontWeight.Medium
+                    style = MonoTabularStyle.merge(
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (isUnavailable) FontWeight.Normal else FontWeight.Medium
+                        )
                     ),
                     color = if (isUnavailable) colors.textMuted else colors.textPrimary,
                     maxLines = 3,
@@ -334,6 +382,7 @@ fun ExpandableHardwareSection(
 
     PrecisionCard(
         modifier = modifier.let { if (testTag != null) it.testTag(testTag) else it },
+        elevated = expanded,
         contentPadding = PaddingValues(0.dp)
     ) {
         Row(
@@ -364,10 +413,7 @@ fun ExpandableHardwareSection(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = summaryValue,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontFeatureSettings = "tnum"
-                    ),
+                    style = MonoTabularStyle.merge(MaterialTheme.typography.bodySmall),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -402,6 +448,10 @@ fun ExpandableHardwareSection(
     }
 }
 
+/**
+ * Animated 270° precision arc gauge with track, gradient sweep progress,
+ * subtle perimeter ticks, and a luminous glow tip dot.
+ */
 @Composable
 fun ArcGauge(
     progress: Float,
@@ -417,9 +467,12 @@ fun ArcGauge(
     val clamped = progress.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "arcProgress"
     )
+    val tipHighlight = remember(accentColor, colors.isDark) {
+        if (colors.isDark) lerp(accentColor, Color.White, 0.35f) else accentColor
+    }
 
     Box(
         modifier = modifier.size(size),
@@ -427,19 +480,21 @@ fun ArcGauge(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = strokeWidth.toPx()
-            val inset = strokePx / 2f + 6f
+            val inset = strokePx / 2f + 7f
             val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
-            val startAngle = 145f
-            val sweepTotal = 250f
+            val startAngle = 135f
+            val sweepTotal = 270f
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            val arcRadius = arcSize.minDimension / 2f
 
             // Subtle precision tick marks along outer perimeter
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val tickOuterR = this.size.minDimension / 2f - 1f
             val tickInnerR = tickOuterR - 3.5f
             val tickCount = 24
             for (i in 0..tickCount) {
-                val deg = startAngle + (sweepTotal * (i.toFloat() / tickCount))
+                val frac = i.toFloat() / tickCount
+                val deg = startAngle + (sweepTotal * frac)
                 val rad = deg * (PI / 180.0)
                 val p1 = Offset(
                     x = center.x + (tickInnerR * cos(rad)).toFloat(),
@@ -450,8 +505,8 @@ fun ArcGauge(
                     y = center.y + (tickOuterR * sin(rad)).toFloat()
                 )
                 drawLine(
-                    color = if (i.toFloat() / tickCount <= animatedProgress) {
-                        accentColor.copy(alpha = 0.65f)
+                    color = if (frac <= animatedProgress) {
+                        accentColor.copy(alpha = 0.72f)
                     } else {
                         colors.border
                     },
@@ -461,8 +516,9 @@ fun ArcGauge(
                 )
             }
 
+            // Track arc (270°)
             drawArc(
-                color = colors.surfaceElevated,
+                color = colors.surfaceSecondary,
                 startAngle = startAngle,
                 sweepAngle = sweepTotal,
                 useCenter = false,
@@ -471,15 +527,52 @@ fun ArcGauge(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
+            // Gradient progress arc aligned to startAngle = 135°
             if (animatedProgress > 0.005f) {
-                drawArc(
-                    color = accentColor,
-                    startAngle = startAngle,
-                    sweepAngle = sweepTotal * animatedProgress,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                val progressSweep = sweepTotal * animatedProgress
+                val sweepBrush = Brush.sweepGradient(
+                    colorStops = arrayOf(
+                        0.0f to accentColor.copy(alpha = 0.45f),
+                        0.4f to accentColor.copy(alpha = 0.85f),
+                        0.75f to tipHighlight,
+                        1.0f to accentColor.copy(alpha = 0.45f)
+                    ),
+                    center = center
+                )
+                rotate(degrees = startAngle, pivot = center) {
+                    drawArc(
+                        brush = sweepBrush,
+                        startAngle = 0f,
+                        sweepAngle = progressSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                }
+
+                // Glow tip dot at the leading edge of the progress arc
+                val tipAngleRad = (startAngle + progressSweep) * (PI / 180.0)
+                val tipCenter = Offset(
+                    x = center.x + (arcRadius * cos(tipAngleRad)).toFloat(),
+                    y = center.y + (arcRadius * sin(tipAngleRad)).toFloat()
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = if (colors.isDark) 0.55f else 0.28f),
+                            Color.Transparent
+                        ),
+                        center = tipCenter,
+                        radius = strokePx * 1.9f
+                    ),
+                    radius = strokePx * 1.9f,
+                    center = tipCenter
+                )
+                drawCircle(
+                    color = tipHighlight,
+                    radius = strokePx * 0.48f,
+                    center = tipCenter
                 )
             }
         }
@@ -526,7 +619,7 @@ fun TelemetrySparkline(
     minBound: Float? = null,
     maxBound: Float? = null,
     height: Dp = 64.dp,
-    emptyLabel: String = "Collecting live samples..."
+    emptyLabel: String = "Collecting samples..."
 ) {
     val colors = InspectorTheme.colors
     if (samples.size < 2) {
@@ -535,7 +628,7 @@ fun TelemetrySparkline(
                 .fillMaxWidth()
                 .height(height)
                 .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceSecondary),
+                .background(colors.surfaceSecondary.copy(alpha = 0.65f)),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -598,7 +691,7 @@ fun TelemetrySparkline(
             path = fillPath,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    lineColor.copy(alpha = 0.24f),
+                    lineColor.copy(alpha = 0.28f),
                     lineColor.copy(alpha = 0.0f)
                 )
             )
@@ -609,9 +702,14 @@ fun TelemetrySparkline(
             style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
         )
 
-        // Last sample indicator dot
+        // Glowing last sample indicator dot
         val lastNorm = ((samples.last() - minV) / range).coerceIn(0f, 1f)
         val lastY = padY + drawH * (1f - lastNorm)
+        drawCircle(
+            color = lineColor.copy(alpha = 0.28f),
+            radius = 7.dp.toPx(),
+            center = Offset(w, lastY)
+        )
         drawCircle(
             color = lineColor,
             radius = 3.5.dp.toPx(),
@@ -624,56 +722,87 @@ fun TelemetrySparkline(
 fun QuickModuleTile(
     title: String,
     subtitle: String,
-    metric: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    metric: String? = null,
     testTag: String? = null
 ) {
     val colors = InspectorTheme.colors
     PrecisionCard(
         modifier = modifier.let { if (testTag != null) it.testTag(testTag) else it },
         onClick = onClick,
-        contentPadding = PaddingValues(14.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 42.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Open $title",
-                tint = colors.textMuted,
-                modifier = Modifier.size(18.dp)
-            )
+            ) {
+                if (icon != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.accentContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (!metric.isNullOrBlank()) {
+                    Text(
+                        text = metric,
+                        style = MonoTabularStyle.merge(
+                            MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+                        ),
+                        color = colors.accent,
+                        maxLines = 1
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Open $title",
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = metric,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontFamily = JetBrainsMonoFamily,
-                fontFeatureSettings = "tnum"
-            ),
-            color = colors.accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

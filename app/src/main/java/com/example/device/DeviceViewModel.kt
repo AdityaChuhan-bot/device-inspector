@@ -302,7 +302,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 _batteryInfo.value = bat
                 _thermalZones.value = modules.getPhoneThermalZones(bat)
                 _storageInfo.value = modules.getStorageInfo()
-                _networkInfo.value = modules.getNetworkInfo()
+                _networkInfo.value = modules.getNetworkInfo(forceRefresh = true)
                 _displayInfo.value = modules.getDisplayInfo()
                 _extendedDisplayInfo.value = capabilitiesProvider.getExtendedDisplayInfo()
                 _sensorList.value = modules.getSensorList()
@@ -387,19 +387,27 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun registerSensorListener(sensorItem: SensorItem) {
         val sm = sensorManager ?: return
-        val target = sm.getDefaultSensor(sensorItem.sensorType) ?: return
-        sensorListener = object : SensorEventListener {
+        val target = try { sm.getDefaultSensor(sensorItem.sensorType) } catch (_: Throwable) { null } ?: return
+        val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
-                if (event != null && !_isSensorPaused.value) {
-                    val values = event.values.toList()
+                val rawValues = event?.values ?: return
+                if (!_isSensorPaused.value && rawValues.isNotEmpty()) {
+                    val values = rawValues.toList()
                     _liveSensorValues.value = values
-                    val primary = values.firstOrNull() ?: 0f
+                    val primary = values.firstOrNull()?.takeIf { it.isFinite() } ?: return
                     appendBounded(_sensorWaveHistory, primary, 36)
                 }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
-        sm.registerListener(sensorListener, target, SensorManager.SENSOR_DELAY_UI)
+        val registered = try {
+            sm.registerListener(listener, target, SensorManager.SENSOR_DELAY_UI)
+        } catch (_: Throwable) {
+            false
+        }
+        if (registered) {
+            sensorListener = listener
+        }
     }
 
     fun toggleSensorPause() {
@@ -408,7 +416,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val sm = sensorManager
         val listener = sensorListener
         if (newPaused) {
-            if (sm != null && listener != null) sm.unregisterListener(listener)
+            if (sm != null && listener != null) {
+                try { sm.unregisterListener(listener) } catch (_: Throwable) {}
+            }
             sensorListener = null
         } else {
             currentActiveSensorObj?.let { registerSensorListener(it) }
@@ -422,7 +432,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val sm = sensorManager
         val listener = sensorListener
         if (sm != null && listener != null) {
-            sm.unregisterListener(listener)
+            try { sm.unregisterListener(listener) } catch (_: Throwable) {}
         }
         sensorListener = null
     }
@@ -431,6 +441,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
         pollingJob?.cancel()
         stopSensorLogging()
+        modules.release()
     }
 }
 

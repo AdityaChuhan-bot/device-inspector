@@ -254,9 +254,16 @@ fun HardwareScreen(
 
         // 6. Camera Subsystems (CameraCharacteristics without needing CAMERA permission)
         item {
+            val logicalCount = cameraModules.count { !it.isPhysicalSubCamera }
+            val physicalCount = cameraModules.count { it.isPhysicalSubCamera }
+            val cameraSummary = when {
+                cameraModules.isEmpty() -> "No modules reported"
+                physicalCount > 0 -> "${cameraModules.size} modules ($logicalCount logical · $physicalCount physical)"
+                else -> "${cameraModules.size} Camera2 modules detected"
+            }
             ExpandableHardwareSection(
                 title = "Camera Subsystems",
-                summaryValue = if (cameraModules.isEmpty()) "No modules reported" else "${cameraModules.size} Camera2 modules detected",
+                summaryValue = cameraSummary,
                 expanded = cameraExpanded,
                 onToggle = { cameraExpanded = !cameraExpanded },
                 testTag = "hw_section_camera"
@@ -272,15 +279,41 @@ fun HardwareScreen(
                         if (idx > 0) {
                             Spacer(modifier = Modifier.height(10.dp))
                         }
+                        val roleBadge = when {
+                            cam.isPhysicalSubCamera && cam.parentLogicalId != null -> "${cam.lensRole} · Sub-lens of ID ${cam.parentLogicalId}"
+                            cam.isPhysicalSubCamera -> "${cam.lensRole} · Auxiliary"
+                            cam.isLogicalMultiCamera -> cam.lensRole
+                            else -> cam.lensRole
+                        }
                         Text(
                             text = "${cam.facing.uppercase(Locale.getDefault())} (ID ${cam.id})",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.accent
                         )
+                        Text(
+                            text = roleBadge,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
                         Spacer(modifier = Modifier.height(2.dp))
+                        if (cam.physicalCameraIds.isNotEmpty()) {
+                            SpecRow(
+                                label = "Grouped Physical IDs",
+                                value = cam.physicalCameraIds.joinToString(", "),
+                                tag = "Logical Multi-Camera",
+                                hapticsEnabled = hapticsEnabled
+                            )
+                        }
                         SpecRow("Resolution", "${cam.megapixels} (${cam.pixelArray})", hapticsEnabled = hapticsEnabled)
                         SpecRow("Physical Sensor", cam.physicalSizeMm, isUnavailable = cam.physicalSizeMm == "Unavailable", hapticsEnabled = hapticsEnabled)
                         SpecRow("Aperture / Focal", "${cam.apertures} · ${cam.focalLengthsMm}", hapticsEnabled = hapticsEnabled)
+                        SpecRow(
+                            label = "35mm Equiv. Focal",
+                            value = cam.equivalentFocalLength35mm,
+                            isUnavailable = cam.equivalentFocalLength35mm == "Unavailable",
+                            tag = if (cam.equivalentFocalLength35mm != "Unavailable") "Calculated" else null,
+                            hapticsEnabled = hapticsEnabled
+                        )
                         SpecRow("Hardware Level", cam.hardwareLevel, hapticsEnabled = hapticsEnabled)
                         SpecRow("Flash Hardware", if (cam.hasFlash) "Present" else "None", hapticsEnabled = hapticsEnabled)
                         SpecRow(
@@ -290,6 +323,12 @@ fun HardwareScreen(
                             showDivider = idx < cameraModules.lastIndex
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Note: Some manufacturers group rear lenses under one logical Camera2 ID or restrict auxiliary sensors (macro, depth, or telephoto) from third-party apps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted
+                    )
                 }
             }
         }

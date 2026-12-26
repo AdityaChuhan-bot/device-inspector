@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +44,8 @@ import com.example.device.UserPreferences
 import com.example.ui.components.PrecisionCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SpecRow
+import com.example.ui.components.StatusPill
+import com.example.ui.components.TelemetryStatus
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.ThemeModePreference
@@ -57,13 +61,20 @@ fun SettingsScreen(
 ) {
     val colors = InspectorTheme.colors
     var showLicensesDialog by remember { mutableStateOf(false) }
+    var lastActiveIntervalMs by remember {
+        mutableLongStateOf(if (prefs.refreshIntervalMs > 0L) prefs.refreshIntervalMs else 2000L)
+    }
+    if (prefs.refreshIntervalMs > 0L && lastActiveIntervalMs != prefs.refreshIntervalMs) {
+        lastActiveIntervalMs = prefs.refreshIntervalMs
+    }
 
     val intervalOptions = listOf(
         1000L to "1s",
         2000L to "2s",
         5000L to "5s",
-        0L to "Paused"
+        10000L to "10s"
     )
+    val isLivePolling = prefs.refreshIntervalMs > 0L
 
     LazyColumn(
         modifier = Modifier
@@ -79,11 +90,13 @@ fun SettingsScreen(
             )
         }
 
-        // Theme Mode & Accent
+        // Appearance (Theme Mode & Accent Color)
         item {
             PrecisionCard {
-                Text("Theme Mode", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(modifier = Modifier.height(10.dp))
+                SectionHeader(title = "Appearance")
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Theme Mode", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -112,8 +125,8 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
-                Text("Accent Palette", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(modifier = Modifier.height(10.dp))
+                Text("Accent Color", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AccentPreset.entries.chunked(2).forEach { rowPresets ->
                         Row(
@@ -159,50 +172,61 @@ fun SettingsScreen(
             }
         }
 
-        // Telemetry Polling & Interaction
+        // Behavior Toggles
         item {
             PrecisionCard {
-                Text("Telemetry Polling Interval", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Controls how often CPU, RAM, Battery, and Network counters refresh.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    intervalOptions.forEach { (ms, label) ->
-                        val selected = prefs.refreshIntervalMs == ms
-                        Surface(
-                            onClick = { onSetRefreshIntervalMs(ms) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("polling_$label"),
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (selected) colors.accentContainer else colors.surfaceSecondary,
-                            border = BorderStroke(1.dp, if (selected) colors.accent else colors.border)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) colors.accent else colors.textSecondary
-                                )
-                            }
-                        }
-                    }
-                }
+                SectionHeader(title = "Behavior")
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Spacer(modifier = Modifier.height(16.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clickable { onSetHapticsEnabled(!prefs.hapticsEnabled) },
+                        .clickable {
+                            if (isLivePolling) {
+                                onSetRefreshIntervalMs(0L)
+                            } else {
+                                onSetRefreshIntervalMs(lastActiveIntervalMs)
+                            }
+                        }
+                        .padding(vertical = 6.dp)
+                        .testTag("live_polling_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Live Telemetry Polling", style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                        Text(
+                            text = if (isLivePolling) {
+                                "Sampling every ${prefs.refreshIntervalMs / 1000}s while visible"
+                            } else {
+                                "Paused — manual refresh only"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = isLivePolling,
+                        onCheckedChange = { enable ->
+                            onSetRefreshIntervalMs(if (enable) lastActiveIntervalMs else 0L)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colors.onAccent,
+                            checkedTrackColor = colors.accent
+                        )
+                    )
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { onSetHapticsEnabled(!prefs.hapticsEnabled) }
+                        .padding(vertical = 6.dp)
+                        .testTag("haptics_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -220,12 +244,15 @@ fun SettingsScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(thickness = 1.dp, color = colors.borderSubtle)
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clickable { onSetUseFahrenheit(!prefs.useFahrenheit) },
+                        .clickable { onSetUseFahrenheit(!prefs.useFahrenheit) }
+                        .padding(vertical = 6.dp)
+                        .testTag("fahrenheit_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -241,6 +268,52 @@ fun SettingsScreen(
                             checkedTrackColor = colors.accent
                         )
                     )
+                }
+            }
+        }
+
+        // Polling Interval Chips (1s / 2s / 5s / 10s)
+        item {
+            PrecisionCard {
+                SectionHeader(
+                    title = "Polling Interval",
+                    subtitle = "Controls how often CPU, RAM, Battery, and Network counters refresh",
+                    trailing = {
+                        StatusPill(
+                            label = if (isLivePolling) "${prefs.refreshIntervalMs / 1000}S LIVE" else "PAUSED",
+                            status = if (isLivePolling) TelemetryStatus.OPTIMAL else TelemetryStatus.UNAVAILABLE
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    intervalOptions.forEach { (ms, label) ->
+                        val selected = prefs.refreshIntervalMs == ms
+                        Surface(
+                            onClick = {
+                                lastActiveIntervalMs = ms
+                                onSetRefreshIntervalMs(ms)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("polling_$label"),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) colors.accentContainer else colors.surfaceSecondary,
+                            border = BorderStroke(1.dp, if (selected) colors.accent else colors.border)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) colors.accent else colors.textSecondary
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

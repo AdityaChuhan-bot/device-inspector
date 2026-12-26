@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,21 +12,33 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.device.BatteryInfo
@@ -43,6 +57,7 @@ import com.example.device.formatBytes
 import com.example.device.formatTemperature
 import com.example.ui.components.ArcGauge
 import com.example.ui.components.HardwareSilhouette
+import com.example.ui.components.MiniMonoStat
 import com.example.ui.components.PrecisionCard
 import com.example.ui.components.QuickModuleTile
 import com.example.ui.components.SectionHeader
@@ -52,8 +67,10 @@ import com.example.ui.components.TelemetrySparkline
 import com.example.ui.components.TelemetryStatus
 import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.MonoTabularStyle
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OverviewScreen(
     deviceSummary: DeviceSummary,
@@ -86,8 +103,20 @@ fun OverviewScreen(
         (storageInfo.usedBytes.toFloat() / storageInfo.totalBytes.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    val batteryPct = batteryInfo.percentage ?: 0
-    val batteryRatio = (batteryPct / 100f).coerceIn(0f, 1f)
+    val batteryPct = batteryInfo.percentage
+    val batteryRatio = if (batteryPct != null) (batteryPct / 100f).coerceIn(0f, 1f) else 0f
+    val batteryGaugeColor = when {
+        batteryPct == null -> colors.textMuted
+        (batteryInfo.temperatureCelsius ?: 0f) >= 43f -> colors.error
+        batteryInfo.isPluggedIn -> colors.accent
+        batteryPct <= 20 -> colors.warning
+        else -> colors.success
+    }
+
+    val batteryIcon = remember { buildBatteryBoltIcon() }
+    val isLive = prefs.refreshIntervalMs > 0L
+    val liveLabel = if (isLive) "${prefs.refreshIntervalMs / 1000}S LIVE" else "PAUSED"
+    val liveStatus = if (isLive) TelemetryStatus.OPTIMAL else TelemetryStatus.UNAVAILABLE
 
     LazyColumn(
         modifier = Modifier
@@ -104,32 +133,19 @@ fun OverviewScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "DEVICE INSPECTOR",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        StatusPill(
-                            label = if (prefs.refreshIntervalMs > 0L) {
-                                "${prefs.refreshIntervalMs / 1000}S LIVE"
-                            } else {
-                                "PAUSED"
-                            },
-                            status = if (prefs.refreshIntervalMs > 0L) TelemetryStatus.OPTIMAL else TelemetryStatus.UNAVAILABLE
-                        )
-                    }
+                    Text(
+                        text = "DEVICE INSPECTOR",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Hardware Intelligence & Diagnostics",
+                        text = "Precision hardware telemetry",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                         maxLines = 1,
@@ -162,15 +178,15 @@ fun OverviewScreen(
             }
         }
 
-        // Device Identity Card with Abstract Silhouette
+        // Hero Device Identity Card
         item {
-            PrecisionCard(elevated = false) {
+            PrecisionCard(elevated = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     HardwareSilhouette(
-                        width = 68.dp,
+                        width = 66.dp,
                         height = 104.dp,
                         activeAccent = batteryInfo.isPluggedIn || cpuInfo.currentLoad > 0.25f
                     )
@@ -186,24 +202,36 @@ fun OverviewScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = deviceSummary.deviceName,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             color = colors.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${deviceSummary.modelNumber} · ${deviceSummary.androidVersion} (API ${deviceSummary.sdkLevel})",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = JetBrainsMonoFamily
-                            ),
+                            text = deviceSummary.modelNumber,
+                            style = MonoTabularStyle.merge(MaterialTheme.typography.bodySmall),
                             color = colors.textSecondary,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StatusPill(
+                                label = "${deviceSummary.androidVersion} · API ${deviceSummary.sdkLevel}",
+                                status = TelemetryStatus.MEASURED
+                            )
+                            StatusPill(
+                                label = liveLabel,
+                                status = liveStatus
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             MiniMonoStat(
@@ -222,12 +250,150 @@ fun OverviewScreen(
             }
         }
 
-        // Honest System Health Summary (Measured vs Calculated — NO fabricated overall score)
+        // Live Telemetry — 2x2 Arc Gauge Grid (CPU / RAM / Battery / Storage)
+        item {
+            SectionHeader(
+                title = "Live Telemetry",
+                subtitle = "Genuine observed readings · tap any gauge to inspect"
+            )
+        }
+
+        item {
+            val cpuPct = (cpuInfo.currentLoad * 100f).toInt().coerceIn(0, 100)
+            val ramPct = (ramRatio * 100f).toInt().coerceIn(0, 100)
+            val storagePct = (storageRatio * 100f).toInt().coerceIn(0, 100)
+            val tempText = batteryInfo.temperatureCelsius?.let { formatTemperature(it, prefs.useFahrenheit) } ?: "N/A"
+            val cpuSubtitle = "${cpuInfo.onlineCoreCount}/${cpuInfo.coreCount} cores · ${cpuHistory.size} pts"
+            val ramSubtitle = "${formatBytes(ramInfo.usedBytes)} / ${formatBytes(ramInfo.totalBytes)}"
+            val batSubtitle = "$tempText · ${batteryInfo.powerSource}"
+            val storageSubtitle = "${formatBytes(storageInfo.freeBytes)} free"
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GaugeTileCard(
+                        title = "CPU",
+                        progress = cpuInfo.currentLoad,
+                        valueText = "$cpuPct%",
+                        unitText = "LOAD",
+                        detail = cpuSubtitle,
+                        pillLabel = "CALC",
+                        pillStatus = TelemetryStatus.CALCULATED,
+                        accentColor = colors.accent,
+                        onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("gauge_card_cpu")
+                    )
+                    GaugeTileCard(
+                        title = "RAM",
+                        progress = ramRatio,
+                        valueText = "$ramPct%",
+                        unitText = if (ramInfo.isLowMemory) "LOW" else "USED",
+                        detail = ramSubtitle,
+                        pillLabel = "MEAS",
+                        pillStatus = if (ramInfo.isLowMemory) TelemetryStatus.WARNING else TelemetryStatus.MEASURED,
+                        accentColor = if (ramInfo.isLowMemory) colors.warning else colors.info,
+                        onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("gauge_card_ram")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GaugeTileCard(
+                        title = "Battery",
+                        progress = batteryRatio,
+                        valueText = batteryPct?.let { "$it%" } ?: "N/A",
+                        unitText = if (batteryInfo.isPluggedIn) "CHG" else "CELL",
+                        detail = batSubtitle,
+                        pillLabel = if (batteryPct != null) "MEAS" else "N/A",
+                        pillStatus = if (batteryPct != null) TelemetryStatus.MEASURED else TelemetryStatus.UNAVAILABLE,
+                        accentColor = batteryGaugeColor,
+                        onClick = { onNavigateSub(SubDestination.BATTERY) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("gauge_card_battery")
+                    )
+                    GaugeTileCard(
+                        title = "Storage",
+                        progress = storageRatio,
+                        valueText = "$storagePct%",
+                        unitText = "DATA",
+                        detail = storageSubtitle,
+                        pillLabel = "MEAS",
+                        pillStatus = TelemetryStatus.MEASURED,
+                        accentColor = if (storageRatio >= 0.90f) colors.warning else colors.accent,
+                        onClick = { onNavigateSub(SubDestination.STORAGE_NETWORK) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("gauge_card_storage")
+                    )
+                }
+            }
+        }
+
+        // Network Throughput Sparkline Card
+        item {
+            PrecisionCard(
+                onClick = { onNavigateSub(SubDestination.STORAGE_NETWORK) },
+                modifier = Modifier.testTag("network_sparkline_card")
+            ) {
+                SectionHeader(
+                    title = "Network Throughput",
+                    subtitle = "Interface ${networkInfo.interfaceName} · IP ${networkInfo.ipAddress}",
+                    trailing = {
+                        StatusPill(
+                            label = networkInfo.networkType,
+                            status = if (networkInfo.isInternetAvailable) TelemetryStatus.OPTIMAL else TelemetryStatus.UNAVAILABLE
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    MiniMonoStat(
+                        label = "DOWNLINK",
+                        value = String.format(Locale.getDefault(), "%.1f KB/s", networkInfo.downloadSpeedKbps),
+                        valueColor = colors.info,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniMonoStat(
+                        label = "UPLINK",
+                        value = String.format(Locale.getDefault(), "%.1f KB/s", networkInfo.uploadSpeedKbps),
+                        valueColor = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniMonoStat(
+                        label = "SAMPLES",
+                        value = "${networkHistory.size}",
+                        valueColor = colors.textSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                TelemetrySparkline(
+                    samples = networkHistory,
+                    lineColor = colors.info,
+                    height = 66.dp,
+                    emptyLabel = "Collecting samples..."
+                )
+            }
+        }
+
+        // Honest System Health Snapshot
         item {
             PrecisionCard {
                 SectionHeader(
                     title = "System Health Summary",
-                    subtitle = "Direct OS telemetry vs calculated runtime ratios",
+                    subtitle = "Measured OS states vs calculated ratios",
                     trailing = {
                         StatusPill(
                             label = thermalZones.osThermalState,
@@ -240,179 +406,138 @@ fun OverviewScreen(
                         )
                     }
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 SpecRow(
-                    label = "Thermal Status (OS)",
+                    label = "Thermal State (OS)",
                     value = thermalZones.osThermalState,
-                    tag = "Measured · PowerManager",
+                    tag = "Measured",
+                    hapticsEnabled = prefs.hapticsEnabled
+                )
+                SpecRow(
+                    label = "Battery Health",
+                    value = "${batteryInfo.healthStatus} · ${batteryInfo.chargingStatus}",
+                    tag = "Measured",
                     hapticsEnabled = prefs.hapticsEnabled
                 )
                 SpecRow(
                     label = "Memory Pressure",
-                    value = if (ramInfo.isLowMemory) "Low Memory Warning" else "Normal (${(ramRatio * 100).toInt()}% used)",
-                    tag = "Measured + Calculated · ActivityManager",
+                    value = if (ramInfo.isLowMemory) "Low Memory Warning" else "Normal (${ramHistory.size} samples)",
+                    tag = "Measured",
                     hapticsEnabled = prefs.hapticsEnabled
                 )
                 SpecRow(
-                    label = "Battery Health State",
-                    value = "${batteryInfo.healthStatus} (${batteryInfo.chargingStatus})",
-                    tag = "Measured · BatteryManager",
-                    hapticsEnabled = prefs.hapticsEnabled
-                )
-                SpecRow(
-                    label = "Data Partition Headroom",
-                    value = "${formatBytes(storageInfo.freeBytes)} free",
-                    tag = "Measured · StatFs",
+                    label = "Battery Temp Samples",
+                    value = batteryInfo.temperatureCelsius?.let {
+                        "${formatTemperature(it, prefs.useFahrenheit)} (${batteryTempHistory.size} pts)"
+                    } ?: "Unavailable",
+                    isUnavailable = batteryInfo.temperatureCelsius == null,
+                    tag = if (batteryInfo.temperatureCelsius != null) "Measured" else "Unavailable",
                     hapticsEnabled = prefs.hapticsEnabled,
                     showDivider = false
                 )
             }
         }
 
-        // Live Telemetry Gauges & Sparklines
+        // Quick Access Tiles (Icon + Title + Subtitle Row Cards)
         item {
             SectionHeader(
-                title = "Live Telemetry",
-                subtitle = "Genuine observed samples only"
+                title = "Quick Access",
+                subtitle = "Jump straight into subsystem explorers & labs"
             )
         }
 
         item {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val twoColumns = maxWidth >= 560.dp
+                val twoColumns = maxWidth >= 600.dp
+                val tiles = listOf(
+                    QuickTileSpec(
+                        title = "Hardware Explorer",
+                        subtitle = "SoC, GPU, Display & Camera specs",
+                        icon = Icons.Outlined.Build,
+                        metric = "${cpuInfo.coreCount}C · ${displayInfo.refreshRate.toInt()}Hz",
+                        tag = "quick_hardware_tile",
+                        onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) }
+                    ),
+                    QuickTileSpec(
+                        title = "Performance Center",
+                        subtitle = "Multi-core CPU, RAM & Storage I/O test",
+                        icon = Icons.Outlined.PlayArrow,
+                        metric = "Benchmark",
+                        tag = "quick_performance_tile",
+                        onClick = { onNavigatePrimary(PrimaryDestination.PERFORMANCE) }
+                    ),
+                    QuickTileSpec(
+                        title = "Battery Intelligence",
+                        subtitle = batteryInfo.chargingSpeedLabel,
+                        icon = batteryIcon,
+                        metric = batteryPct?.let { "$it%" } ?: "N/A",
+                        tag = "quick_battery_tile",
+                        onClick = { onNavigateSub(SubDestination.BATTERY) }
+                    ),
+                    QuickTileSpec(
+                        title = "Storage & Network",
+                        subtitle = "${networkInfo.networkType} · ${formatBytes(storageInfo.freeBytes)} free",
+                        icon = Icons.Outlined.List,
+                        metric = if (networkInfo.isInternetAvailable) "Online" else "Offline",
+                        tag = "quick_storage_network_tile",
+                        onClick = { onNavigateSub(SubDestination.STORAGE_NETWORK) }
+                    ),
+                    QuickTileSpec(
+                        title = "Sensor Lab",
+                        subtitle = "Live waveforms & vendor calibration data",
+                        icon = Icons.Outlined.Search,
+                        metric = "${sensors.size} sensors",
+                        tag = "quick_sensors_tile",
+                        onClick = { onNavigateSub(SubDestination.SENSORS) }
+                    ),
+                    QuickTileSpec(
+                        title = "Diagnostics Lab",
+                        subtitle = "Interactive display, touch, audio & I/O checks",
+                        icon = Icons.Outlined.CheckCircle,
+                        metric = "10 tests",
+                        tag = "quick_diagnostics_tile",
+                        onClick = { onNavigatePrimary(PrimaryDestination.DIAGNOSTICS) }
+                    )
+                )
+
                 if (twoColumns) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CpuTelemetryCard(
-                                cpuInfo = cpuInfo,
-                                cpuHistory = cpuHistory,
-                                onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            RamTelemetryCard(
-                                ramInfo = ramInfo,
-                                ramRatio = ramRatio,
-                                ramHistory = ramHistory,
-                                onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            BatteryTelemetryCard(
-                                batteryInfo = batteryInfo,
-                                batteryRatio = batteryRatio,
-                                tempHistory = batteryTempHistory,
-                                useFahrenheit = prefs.useFahrenheit,
-                                onClick = { onNavigateSub(SubDestination.BATTERY) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            StorageNetworkTelemetryCard(
-                                storageInfo = storageInfo,
-                                storageRatio = storageRatio,
-                                networkInfo = networkInfo,
-                                networkHistory = networkHistory,
-                                onClick = { onNavigateSub(SubDestination.STORAGE_NETWORK) },
-                                modifier = Modifier.weight(1f)
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        tiles.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { spec ->
+                                    QuickModuleTile(
+                                        title = spec.title,
+                                        subtitle = spec.subtitle,
+                                        icon = spec.icon,
+                                        metric = spec.metric,
+                                        onClick = spec.onClick,
+                                        testTag = spec.tag,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CpuTelemetryCard(
-                            cpuInfo = cpuInfo,
-                            cpuHistory = cpuHistory,
-                            onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) }
-                        )
-                        RamTelemetryCard(
-                            ramInfo = ramInfo,
-                            ramRatio = ramRatio,
-                            ramHistory = ramHistory,
-                            onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) }
-                        )
-                        BatteryTelemetryCard(
-                            batteryInfo = batteryInfo,
-                            batteryRatio = batteryRatio,
-                            tempHistory = batteryTempHistory,
-                            useFahrenheit = prefs.useFahrenheit,
-                            onClick = { onNavigateSub(SubDestination.BATTERY) }
-                        )
-                        StorageNetworkTelemetryCard(
-                            storageInfo = storageInfo,
-                            storageRatio = storageRatio,
-                            networkInfo = networkInfo,
-                            networkHistory = networkHistory,
-                            onClick = { onNavigateSub(SubDestination.STORAGE_NETWORK) }
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        tiles.forEach { spec ->
+                            QuickModuleTile(
+                                title = spec.title,
+                                subtitle = spec.subtitle,
+                                icon = spec.icon,
+                                metric = spec.metric,
+                                onClick = spec.onClick,
+                                testTag = spec.tag
+                            )
+                        }
                     }
                 }
-            }
-        }
-
-        // Quick-Access Instrument Modules
-        item {
-            SectionHeader(
-                title = "Instrument Modules",
-                subtitle = "Direct access to subsystem labs"
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickModuleTile(
-                        title = "Hardware Explorer",
-                        metric = "${cpuInfo.coreCount} Cores · ${displayInfo.refreshRate.toInt()}Hz",
-                        subtitle = "SoC, GPU, Display & Camera",
-                        onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) },
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_hardware_tile"
-                    )
-                    QuickModuleTile(
-                        title = "Battery Intelligence",
-                        metric = batteryInfo.percentage?.let { "$it%" } ?: "N/A",
-                        subtitle = batteryInfo.chargingSpeedLabel,
-                        onClick = { onNavigateSub(SubDestination.BATTERY) },
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_battery_tile"
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickModuleTile(
-                        title = "Storage & Network",
-                        metric = "${formatBytes(storageInfo.freeBytes)} Free",
-                        subtitle = "${networkInfo.networkType} · ${networkInfo.ipAddress}",
-                        onClick = { onNavigateSub(SubDestination.STORAGE_NETWORK) },
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_storage_network_tile"
-                    )
-                    QuickModuleTile(
-                        title = "Sensor Lab",
-                        metric = "${sensors.size} Sensors",
-                        subtitle = "Live waveforms & vendor specs",
-                        onClick = { onNavigateSub(SubDestination.SENSORS) },
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_sensors_tile"
-                    )
-                }
-                QuickModuleTile(
-                    title = "Diagnostics Lab",
-                    metric = "10 Subsystem Tests",
-                    subtitle = "Display, Touch, Sensors, Camera, Audio, Haptics & I/O",
-                    onClick = { onNavigatePrimary(PrimaryDestination.DIAGNOSTICS) },
-                    testTag = "quick_diagnostics_tile"
-                )
             }
         }
 
@@ -420,277 +545,100 @@ fun OverviewScreen(
     }
 }
 
-@Composable
-private fun MiniMonoStat(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = InspectorTheme.colors
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textMuted,
-            maxLines = 1
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = JetBrainsMonoFamily,
-                fontWeight = FontWeight.Medium
-            ),
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
+private data class QuickTileSpec(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val metric: String?,
+    val tag: String,
+    val onClick: () -> Unit
+)
 
 @Composable
-private fun CpuTelemetryCard(
-    cpuInfo: CpuInfo,
-    cpuHistory: List<Float>,
+private fun GaugeTileCard(
+    title: String,
+    progress: Float,
+    valueText: String,
+    unitText: String,
+    detail: String,
+    pillLabel: String,
+    pillStatus: TelemetryStatus,
+    accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = InspectorTheme.colors
-    val loadPct = (cpuInfo.currentLoad * 100f).toInt().coerceIn(0, 100)
-    PrecisionCard(modifier = modifier, onClick = onClick) {
+    PrecisionCard(
+        modifier = modifier,
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ArcGauge(
-                progress = cpuInfo.currentLoad,
-                valueText = "$loadPct%",
-                label = "CPU",
-                size = 94.dp,
-                strokeWidth = 6.dp,
-                accentColor = colors.accent
+            Text(
+                text = title.uppercase(Locale.getDefault()),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Processor",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                        maxLines = 1
-                    )
-                    StatusPill(label = "CALCULATED", status = TelemetryStatus.CALCULATED)
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${cpuInfo.model} · ${cpuInfo.onlineCoreCount}/${cpuInfo.coreCount} online",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                TelemetrySparkline(
-                    samples = cpuHistory,
-                    minBound = 0f,
-                    maxBound = 1f,
-                    height = 44.dp,
-                    emptyLabel = "Sampling CPU delta..."
-                )
-            }
+            StatusPill(label = pillLabel, status = pillStatus)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            ArcGauge(
+                progress = progress,
+                valueText = valueText,
+                unitText = unitText,
+                label = title,
+                size = 112.dp,
+                strokeWidth = 7.dp,
+                accentColor = accentColor
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = detail,
+                style = MonoTabularStyle.merge(MaterialTheme.typography.labelSmall),
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
 
-@Composable
-private fun RamTelemetryCard(
-    ramInfo: RamInfo,
-    ramRatio: Float,
-    ramHistory: List<Float>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = InspectorTheme.colors
-    val usedPct = (ramRatio * 100f).toInt().coerceIn(0, 100)
-    PrecisionCard(modifier = modifier, onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+private fun buildBatteryBoltIcon(): ImageVector {
+    return ImageVector.Builder(
+        name = "BatteryBolt",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
         ) {
-            ArcGauge(
-                progress = ramRatio,
-                valueText = "$usedPct%",
-                label = "RAM",
-                size = 94.dp,
-                strokeWidth = 6.dp,
-                accentColor = if (ramInfo.isLowMemory) colors.warning else colors.info
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Memory",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                        maxLines = 1
-                    )
-                    StatusPill(label = "MEASURED", status = TelemetryStatus.MEASURED)
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${formatBytes(ramInfo.usedBytes)} / ${formatBytes(ramInfo.totalBytes)}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                TelemetrySparkline(
-                    samples = ramHistory,
-                    lineColor = if (ramInfo.isLowMemory) colors.warning else colors.info,
-                    minBound = 0f,
-                    maxBound = 1f,
-                    height = 44.dp,
-                    emptyLabel = "Sampling MemoryInfo..."
-                )
-            }
+            moveTo(13f, 2f)
+            lineTo(4f, 14f)
+            horizontalLineTo(12f)
+            lineTo(11f, 22f)
+            lineTo(20f, 10f)
+            horizontalLineTo(12f)
+            close()
         }
-    }
-}
-
-@Composable
-private fun BatteryTelemetryCard(
-    batteryInfo: BatteryInfo,
-    batteryRatio: Float,
-    tempHistory: List<Float>,
-    useFahrenheit: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = InspectorTheme.colors
-    val tempDisplay = batteryInfo.temperatureCelsius?.let { formatTemperature(it, useFahrenheit) } ?: "Temp N/A"
-    val maText = batteryInfo.currentAmperageMa?.let { "${it} mA" } ?: "Current N/A"
-    val pctLabel = batteryInfo.percentage?.let { "$it%" } ?: "N/A"
-    val gaugeColor = when {
-        (batteryInfo.temperatureCelsius ?: 0f) >= 43f -> colors.error
-        batteryInfo.isPluggedIn -> colors.accent
-        (batteryInfo.percentage ?: 100) <= 20 -> colors.warning
-        else -> colors.success
-    }
-
-    PrecisionCard(modifier = modifier, onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ArcGauge(
-                progress = batteryRatio,
-                valueText = pctLabel,
-                label = "CELL",
-                size = 94.dp,
-                strokeWidth = 6.dp,
-                accentColor = gaugeColor
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Battery & Thermal",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                        maxLines = 1
-                    )
-                    StatusPill(label = "MEASURED", status = TelemetryStatus.MEASURED)
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "$tempDisplay · $maText · ${batteryInfo.powerSource}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                TelemetrySparkline(
-                    samples = tempHistory,
-                    lineColor = gaugeColor,
-                    height = 44.dp,
-                    emptyLabel = "Collecting battery thermal samples..."
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StorageNetworkTelemetryCard(
-    storageInfo: StorageInfo,
-    storageRatio: Float,
-    networkInfo: NetworkInfo,
-    networkHistory: List<Float>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = InspectorTheme.colors
-    val usedPct = (storageRatio * 100f).toInt().coerceIn(0, 100)
-    PrecisionCard(modifier = modifier, onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ArcGauge(
-                progress = storageRatio,
-                valueText = "$usedPct%",
-                label = "DISK",
-                size = 94.dp,
-                strokeWidth = 6.dp,
-                accentColor = colors.accent
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Storage & Network",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                        maxLines = 1
-                    )
-                    StatusPill(
-                        label = networkInfo.networkType,
-                        status = if (networkInfo.isInternetAvailable) TelemetryStatus.OPTIMAL else TelemetryStatus.UNAVAILABLE
-                    )
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${formatBytes(storageInfo.freeBytes)} free · IP ${networkInfo.ipAddress}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                TelemetrySparkline(
-                    samples = networkHistory,
-                    lineColor = colors.info,
-                    height = 44.dp,
-                    emptyLabel = "Sampling interface traffic..."
-                )
-            }
-        }
-    }
+    }.build()
 }

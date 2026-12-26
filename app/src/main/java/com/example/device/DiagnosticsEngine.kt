@@ -17,11 +17,14 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.content.ContextCompat
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -203,23 +206,35 @@ class DiagnosticsEngine(
         val verifiedNames = mutableListOf<String>()
         val silentNames = mutableListOf<String>()
 
-        withContext(Dispatchers.Default) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        withContext(Dispatchers.Main.immediate) {
             for ((type, label) in candidates) {
-                val sensor = sm.getDefaultSensor(type) ?: continue
+                val sensor = try { sm.getDefaultSensor(type) } catch (_: Throwable) { null } ?: continue
                 val received = withTimeoutOrNull(750L) {
                     suspendCancellableCoroutine { cont ->
+                        val completed = AtomicBoolean(false)
                         val listener = object : SensorEventListener {
                             override fun onSensorChanged(event: SensorEvent?) {
-                                sm.unregisterListener(this)
-                                if (cont.isActive) cont.resume(true)
+                                try { sm.unregisterListener(this) } catch (_: Throwable) {}
+                                if (completed.compareAndSet(false, true) && cont.isActive) {
+                                    cont.resume(true)
+                                }
                             }
                             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
                         }
-                        val ok = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST)
-                        if (!ok && cont.isActive) {
+                        val ok = try {
+                            // SENSOR_DELAY_GAME (~50 Hz) avoids Android 12+ SecurityException thrown by
+                            // SENSOR_DELAY_FASTEST (>200 Hz) without HIGH_SAMPLING_RATE_SENSORS permission.
+                            sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME, mainHandler)
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        if (!ok && completed.compareAndSet(false, true) && cont.isActive) {
                             cont.resume(false)
                         }
-                        cont.invokeOnCancellation { sm.unregisterListener(listener) }
+                        cont.invokeOnCancellation {
+                            try { sm.unregisterListener(listener) } catch (_: Throwable) {}
+                        }
                     }
                 } ?: false
                 if (received) verifiedNames.add(label) else silentNames.add(label)
@@ -259,11 +274,18 @@ class DiagnosticsEngine(
                 )
             }
         } else {
-            val summary = cams.joinToString(" · ") { "${it.facing}: ${it.megapixels}" }
+            val logicalCount = cams.count { !it.isPhysicalSubCamera }
+            val physicalCount = cams.count { it.isPhysicalSubCamera }
+            val summaryHeader = if (physicalCount > 0) {
+                "${cams.size} Camera2 modules ($logicalCount logical · $physicalCount physical)"
+            } else {
+                "${cams.size} Camera2 module(s) verified"
+            }
+            val summary = cams.joinToString(" · ") { "${it.lensRole} (ID ${it.id}): ${it.megapixels}" }
             updateItem(DiagnosticCategory.CAMERA) {
                 it.copy(
                     status = DiagnosticItemStatus.PASSED,
-                    resultSummary = "${cams.size} Camera2 module(s) verified",
+                    resultSummary = summaryHeader,
                     detailText = summary
                 )
             }

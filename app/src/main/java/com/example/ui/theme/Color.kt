@@ -18,29 +18,29 @@ enum class AccentPreset(
 ) {
     ELECTRIC_LIME(
         label = "Electric Lime",
-        darkColor = Color(0xFFA3F36B),
-        darkOnColor = Color(0xFF0B0D10),
-        lightColor = Color(0xFF2D7A12),
+        darkColor = Color(0xFF9BFF2E),
+        darkOnColor = Color(0xFF07090C),
+        lightColor = Color(0xFF2A7A00),
         lightOnColor = Color(0xFFFFFFFF)
     ),
     EMERALD(
         label = "Emerald",
         darkColor = Color(0xFF34D399),
-        darkOnColor = Color(0xFF0B0D10),
-        lightColor = Color(0xFF058A5E),
+        darkOnColor = Color(0xFF07090C),
+        lightColor = Color(0xFF047857),
         lightOnColor = Color(0xFFFFFFFF)
     ),
     ICE_BLUE(
         label = "Ice Blue",
-        darkColor = Color(0xFF56CCF2),
-        darkOnColor = Color(0xFF0B0D10),
-        lightColor = Color(0xFF0277BD),
+        darkColor = Color(0xFF60A5FA),
+        darkOnColor = Color(0xFF07090C),
+        lightColor = Color(0xFF1D4ED8),
         lightOnColor = Color(0xFFFFFFFF)
     ),
     AMBER(
-        label = "Precision Amber",
-        darkColor = Color(0xFFF4B860),
-        darkOnColor = Color(0xFF0B0D10),
+        label = "Amber",
+        darkColor = Color(0xFFFBBF24),
+        darkOnColor = Color(0xFF07090C),
         lightColor = Color(0xFFB45309),
         lightOnColor = Color(0xFFFFFFFF)
     )
@@ -51,8 +51,8 @@ data class InspectorColors(
     val isDark: Boolean,
     val background: Color,
     val surfacePrimary: Color,
-    val surfaceSecondary: Color,
     val surfaceElevated: Color,
+    val surfaceSecondary: Color,
     val border: Color,
     val borderSubtle: Color,
     val textPrimary: Color,
@@ -69,40 +69,40 @@ data class InspectorColors(
 
 fun darkInspectorColors(accent: AccentPreset): InspectorColors = InspectorColors(
     isDark = true,
-    background = Color(0xFF0B0D10),
-    surfacePrimary = Color(0xFF12161B),
-    surfaceSecondary = Color(0xFF191F26),
-    surfaceElevated = Color(0xFF202830),
-    border = Color(0xFF252E38),
-    borderSubtle = Color(0xFF1A212A),
-    textPrimary = Color(0xFFF4F6F8),
-    textSecondary = Color(0xFF929BA6),
-    textMuted = Color(0xFF66707D),
+    background = Color(0xFF07090C),
+    surfacePrimary = Color(0xFF0E1218),
+    surfaceElevated = Color(0xFF161B24),
+    surfaceSecondary = Color(0xFF1C222E),
+    border = Color(0xFF262E3A),
+    borderSubtle = Color(0xFF1A2029),
+    textPrimary = Color(0xFFF1F5F9),
+    textSecondary = Color(0xFFB4BEC9),
+    textMuted = Color(0xFF6B7585),
     accent = accent.darkColor,
     onAccent = accent.darkOnColor,
     accentContainer = accent.darkColor.copy(alpha = 0.14f),
     success = Color(0xFF4ADE80),
-    warning = Color(0xFFF4B860),
-    error = Color(0xFFFF6868),
+    warning = Color(0xFFFBBF24),
+    error = Color(0xFFF87171),
     info = Color(0xFF60A5FA)
 )
 
 fun lightInspectorColors(accent: AccentPreset): InspectorColors = InspectorColors(
     isDark = false,
-    background = Color(0xFFF4F6F9),
+    background = Color(0xFFF5F7FA),
     surfacePrimary = Color(0xFFFFFFFF),
-    surfaceSecondary = Color(0xFFEBEFF4),
-    surfaceElevated = Color(0xFFE1E7EE),
-    border = Color(0xFFD0D8E2),
-    borderSubtle = Color(0xFFE3E8EF),
-    textPrimary = Color(0xFF0E1318),
-    textSecondary = Color(0xFF525E6B),
-    textMuted = Color(0xFF7B8694),
+    surfaceElevated = Color(0xFFEEF2F6),
+    surfaceSecondary = Color(0xFFE4E9F0),
+    border = Color(0xFFD0D7E2),
+    borderSubtle = Color(0xFFE5EAF0),
+    textPrimary = Color(0xFF0F172A),
+    textSecondary = Color(0xFF475569),
+    textMuted = Color(0xFF94A3B8),
     accent = accent.lightColor,
     onAccent = accent.lightOnColor,
     accentContainer = accent.lightColor.copy(alpha = 0.12f),
-    success = Color(0xFF15803D),
-    warning = Color(0xFFB45309),
+    success = Color(0xFF16A34A),
+    warning = Color(0xFFD97706),
     error = Color(0xFFDC2626),
-    info = Color(0xFF1D4ED8)
+    info = Color(0xFF2563EB)
 )
