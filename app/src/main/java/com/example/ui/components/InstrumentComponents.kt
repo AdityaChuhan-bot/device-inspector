@@ -3,7 +3,9 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -52,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -101,6 +104,7 @@ fun PrecisionCard(
     elevated: Boolean = false,
     glass: Boolean = true,
     glassAccent: Color? = null,
+    shimmerEnabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
@@ -108,6 +112,7 @@ fun PrecisionCard(
     val colors = InspectorTheme.colors
     val shape = RoundedCornerShape(16.dp)
     val elevation = if (elevated) 4.dp else 1.dp
+    val effectiveAccent = glassAccent ?: colors.accent
     val glassTokens = rememberLiquidGlassTokens(
         variant = if (elevated) LiquidGlassVariant.ELEVATED else LiquidGlassVariant.STANDARD,
         accentHighlight = glassAccent
@@ -116,6 +121,52 @@ fun PrecisionCard(
         if (elevated) colors.surfaceElevated else colors.surfacePrimary
     }
     val border = if (glass) glassTokens.borderStroke else BorderStroke(1.dp, colors.border)
+
+    val shimmerProgress = if (glass && shimmerEnabled) {
+        val phaseOffsetMs = remember(elevated, glassAccent) {
+            val base = if (elevated) 0 else 950
+            val accentShift = (glassAccent?.hashCode()?.let { abs(it) % 1400 }) ?: 0
+            (base + accentShift) % 2400
+        }
+        val shimmerTransition = rememberInfiniteTransition(label = "liquid_glass_shimmer")
+        shimmerTransition.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 2.45f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = 6800,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Restart,
+                initialStartOffset = StartOffset(phaseOffsetMs)
+            ),
+            label = "liquid_glass_shimmer_progress"
+        )
+    } else {
+        null
+    }
+
+    val contentModifier = Modifier
+        .let {
+            if (glass) {
+                it.liquidGlassFill(shape, glassTokens)
+            } else {
+                it
+            }
+        }
+        .let {
+            if (shimmerProgress != null) {
+                it.liquidGlassShimmer(
+                    progressProvider = { shimmerProgress.value },
+                    isDark = colors.isDark,
+                    elevated = elevated,
+                    accent = effectiveAccent
+                )
+            } else {
+                it
+            }
+        }
+        .padding(contentPadding)
 
     if (onClick != null) {
         Surface(
@@ -127,12 +178,7 @@ fun PrecisionCard(
             shadowElevation = if (colors.isDark && glass) 0.dp else elevation,
             border = border
         ) {
-            Column(
-                modifier = Modifier
-                    .let { if (glass) it.liquidGlassFill(shape, glassTokens) else it }
-                    .padding(contentPadding),
-                content = content
-            )
+            Column(modifier = contentModifier, content = content)
         }
     } else {
         Surface(
@@ -143,14 +189,80 @@ fun PrecisionCard(
             shadowElevation = if (colors.isDark && glass) 0.dp else elevation,
             border = border
         ) {
-            Column(
-                modifier = Modifier
-                    .let { if (glass) it.liquidGlassFill(shape, glassTokens) else it }
-                    .padding(contentPadding),
-                content = content
-            )
+            Column(modifier = contentModifier, content = content)
         }
     }
+}
+
+/**
+ * Draws a subtle diagonal optical shimmer and matching top-edge hairline glint across a
+ * Liquid Glass surface. Reads [progressProvider] inside [drawBehind] to avoid recompositions
+ * during animation frames. The band sweeps across the card during the first portion of its
+ * cycle and rests offscreen afterward so it reads as calm specular reflection rather than a
+ * busy loading shimmer.
+ */
+private fun Modifier.liquidGlassShimmer(
+    progressProvider: () -> Float,
+    isDark: Boolean,
+    elevated: Boolean,
+    accent: Color
+): Modifier = drawBehind {
+    val progress = progressProvider()
+    if (progress <= -0.30f || progress >= 1.35f) return@drawBehind
+
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return@drawBehind
+
+    val bandWidth = (w * 0.42f).coerceAtLeast(80.dp.toPx())
+    val centerX = progress * (w + bandWidth) - bandWidth * 0.5f
+
+    val peakWhiteAlpha = when {
+        isDark && elevated -> 0.068f
+        isDark -> 0.042f
+        elevated -> 0.38f
+        else -> 0.26f
+    }
+    val peakAccentAlpha = when {
+        isDark && elevated -> 0.028f
+        isDark -> 0.016f
+        else -> 0.045f
+    }
+
+    // Soft diagonal specular reflection band
+    val diagonalBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to Color.Transparent,
+            0.36f to accent.copy(alpha = peakAccentAlpha * 0.5f),
+            0.50f to Color.White.copy(alpha = peakWhiteAlpha),
+            0.64f to accent.copy(alpha = peakAccentAlpha),
+            1.0f to Color.Transparent
+        ),
+        start = Offset(centerX - bandWidth * 0.65f, 0f),
+        end = Offset(centerX + bandWidth * 0.65f, h * 0.85f)
+    )
+    drawRect(brush = diagonalBrush)
+
+    // Crisp matching glint along the top optical rim
+    val edgeGlintAlpha = if (isDark) {
+        if (elevated) 0.24f else 0.14f
+    } else {
+        if (elevated) 0.72f else 0.50f
+    }
+    val edgeBrush = Brush.horizontalGradient(
+        colorStops = arrayOf(
+            0.0f to Color.Transparent,
+            0.5f to Color.White.copy(alpha = edgeGlintAlpha),
+            1.0f to Color.Transparent
+        ),
+        startX = centerX - bandWidth * 0.45f,
+        endX = centerX + bandWidth * 0.45f
+    )
+    drawRect(
+        brush = edgeBrush,
+        topLeft = Offset.Zero,
+        size = Size(width = w, height = 1.5.dp.toPx())
+    )
 }
 
 @Composable

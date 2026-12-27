@@ -41,6 +41,8 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.SubScreenHeader
 import com.example.ui.components.TelemetrySparkline
 import com.example.ui.components.TelemetryStatus
+import com.example.ui.components.ThermalTrendChart
+import com.example.ui.components.computeThermalTrendStats
 import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.JetBrainsMonoFamily
 import java.util.Locale
@@ -399,18 +401,45 @@ fun BatteryScreen(
                 }
             }
 
-            // Genuine Session History Charts
+            // Detailed Session Thermal Trend Monitor
             item {
-                PrecisionCard {
-                    SectionHeader(
-                        title = "Session Thermal History",
-                        subtitle = "Plotted from observed in-session battery readings"
-                    )
+                val thermalStats = computeThermalTrendStats(tempHistory, prefs.refreshIntervalMs)
+                val thermalAccent = when (thermalStats?.status) {
+                    TelemetryStatus.ERROR -> colors.error
+                    TelemetryStatus.WARNING -> colors.warning
+                    else -> colors.success
+                }
+                PrecisionCard(
+                    elevated = true,
+                    glassAccent = thermalAccent,
+                    modifier = Modifier.testTag("battery_thermal_trend_card")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            SectionHeader(
+                                title = "Session Thermal History",
+                                subtitle = "Drag or tap chart to inspect observed battery readings"
+                            )
+                        }
+                        if (thermalStats != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            StatusPill(
+                                label = thermalStats.statusLabel,
+                                status = thermalStats.status
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
-                    TelemetrySparkline(
-                        samples = tempHistory,
-                        lineColor = gaugeColor,
-                        height = 84.dp,
+                    ThermalTrendChart(
+                        samplesC = tempHistory,
+                        useFahrenheit = prefs.useFahrenheit,
+                        sampleIntervalMs = prefs.refreshIntervalMs,
+                        hapticsEnabled = prefs.hapticsEnabled,
+                        height = 148.dp,
                         emptyLabel = "Need at least 2 observed temperature samples..."
                     )
                 }

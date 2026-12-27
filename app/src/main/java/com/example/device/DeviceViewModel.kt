@@ -248,7 +248,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                     snapshot.battery.temperatureCelsius?.let { tempC ->
-                        appendBounded(_batteryTempHistory, tempC, 28)
+                        appendBounded(_batteryTempHistory, tempC, 60)
                     }
                     snapshot.battery.percentage?.let { pct ->
                         appendBounded(_batteryPercentHistory, pct.toFloat(), 28)

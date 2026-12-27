@@ -274,14 +274,28 @@ class DiagnosticsEngine(
                 )
             }
         } else {
-            val logicalCount = cams.count { !it.isPhysicalSubCamera }
-            val physicalCount = cams.count { it.isPhysicalSubCamera }
-            val summaryHeader = if (physicalCount > 0) {
-                "${cams.size} Camera2 modules ($logicalCount logical · $physicalCount physical)"
-            } else {
-                "${cams.size} Camera2 module(s) verified"
+            val virtualCount = cams.count { it.lensKind == CameraLensKind.LOGICAL_VIRTUAL }
+            val uniquePhysicalCount = cams.count {
+                it.lensKind != CameraLensKind.LOGICAL_VIRTUAL && it.duplicateOfCameraId == null
             }
-            val summary = cams.joinToString(" · ") { "${it.lensRole} (ID ${it.id}): ${it.megapixels}" }
+            val aliasCount = cams.count { it.duplicateOfCameraId != null }
+            val summaryHeader = buildString {
+                append("$uniquePhysicalCount physical sensor(s)")
+                if (virtualCount > 0) append(" · $virtualCount virtual/logical")
+                if (aliasCount > 0) append(" · $aliasCount alias")
+            }
+            val summary = cams.joinToString(" · ") { cam ->
+                val mpDisplay = when {
+                    cam.unbinnedMaxMegapixelsVal != null ->
+                        String.format(Locale.getDefault(), "%.1f MP max (%s default)", cam.unbinnedMaxMegapixelsVal, cam.megapixels)
+                    cam.outputClassification == CameraOutputClassification.BINNED_SUSPECTED ->
+                        "${cam.megapixels} [likely binned]"
+                    cam.outputClassification == CameraOutputClassification.VIRTUAL_LOGICAL ->
+                        "${cam.megapixels} [virtual]"
+                    else -> cam.megapixels
+                }
+                "${cam.lensRole} (ID ${cam.id}): $mpDisplay"
+            }
             updateItem(DiagnosticCategory.CAMERA) {
                 it.copy(
                     status = DiagnosticItemStatus.PASSED,

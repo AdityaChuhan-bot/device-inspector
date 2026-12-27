@@ -27,6 +27,22 @@ data class GpuInfo(
     val isAvailable: Boolean
 )
 
+enum class CameraLensKind(val label: String) {
+    LOGICAL_VIRTUAL("Logical Multi-Camera (Virtual)"),
+    PHYSICAL_STANDALONE("Physical Standalone Lens"),
+    PHYSICAL_SUB("Physical Sub-Lens"),
+    PHYSICAL_AUX("Physical Auxiliary Lens")
+}
+
+enum class CameraOutputClassification(val label: String) {
+    UNBINNED_FULL("Full / Unbinned"),
+    BINNED_CONFIRMED("Binned Output (HAL Verified)"),
+    BINNED_SUSPECTED("Likely Binned (Pitch Heuristic)"),
+    VIRTUAL_LOGICAL("Virtual / Multi-Lens Stream"),
+    NATIVE_STANDARD("Native / Standard Array"),
+    UNAVAILABLE("Unavailable")
+}
+
 data class CameraLensInfo(
     val id: String,
     val facing: String,
@@ -50,15 +66,299 @@ data class CameraLensInfo(
     val activeArraySize: String = "Unavailable",
     val hasOis: Boolean? = null,
     val focusInfo: String = "Unavailable",
-    val sensorOrientationDeg: Int? = null
+    val sensorOrientationDeg: Int? = null,
+    // --- Accurate Physical Sensor & Binning Telemetry ---
+    val lensKind: CameraLensKind = CameraLensKind.PHYSICAL_STANDALONE,
+    val outputClassification: CameraOutputClassification = CameraOutputClassification.UNAVAILABLE,
+    val reportedMegapixelsVal: Double? = null,
+    val unbinnedMaxPixelArray: String = "Unavailable",
+    val unbinnedMaxMegapixelsVal: Double? = null,
+    val unbinnedActiveArraySize: String = "Unavailable",
+    val binningFactorLabel: String = "Unavailable",
+    val binningFactorIsMeasured: Boolean = false,
+    val supportsUltraHighRes: Boolean = false,
+    val sensorDiagonalMm: Double? = null,
+    val opticalFormatClass: String = "Unavailable",
+    val effectivePixelPitchUm: Double? = null,
+    val pixelPitchLabel: String = "Unavailable",
+    val sensorAnalysisNote: String? = null,
+    val activeArrayMegapixels: String = "Unavailable",
+    val maxRawResolution: String = "Unavailable",
+    val nativePixelPitchUm: Double? = null,
+    val nativePixelPitchLabel: String = "Unavailable",
+    val aspectRatioMismatch: Boolean = false,
+    val duplicateOfCameraId: String? = null
 )
 
 data class CameraEnumerationSummary(
     val publicCameraIds: List<String> = emptyList(),
     val concurrentCameraSets: List<List<String>> = emptyList(),
     val physicalSubIds: List<String> = emptyList(),
-    val probedAuxiliaryIds: List<String> = emptyList()
+    val probedAuxiliaryIds: List<String> = emptyList(),
+    val logicalVirtualIds: List<String> = emptyList(),
+    val physicalLensIds: List<String> = emptyList(),
+    val duplicateAliasIds: List<String> = emptyList()
 )
+
+internal data class CameraOpticalMetrics(
+    val reportedMp: Double?,
+    val sensorDiagonalMm: Double?,
+    val opticalFormatClass: String,
+    val effectivePixelPitchUm: Double?,
+    val pixelPitchLabel: String,
+    val nativePixelPitchUm: Double?,
+    val nativePixelPitchLabel: String,
+    val unbinnedMp: Double?,
+    val binningFactorLabel: String,
+    val binningFactorIsMeasured: Boolean,
+    val aspectRatioMismatch: Boolean,
+    val outputClassification: CameraOutputClassification,
+    val analysisNote: String?
+)
+
+internal object CameraOpticalCalculator {
+
+    fun calculateMegapixels(widthPx: Int, heightPx: Int): Double? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        return (widthPx.toLong() * heightPx.toLong()) / 1_000_000.0
+    }
+
+    fun calculateSensorDiagonalMm(widthMm: Float, heightMm: Float): Double? {
+        if (widthMm <= 0f || heightMm <= 0f) return null
+        return sqrt(widthMm.toDouble() * widthMm.toDouble() + heightMm.toDouble() * heightMm.toDouble())
+    }
+
+    /**
+     * Converts sensor diagonal in millimeters into approximate smartphone optical format class
+     * (industry 16 mm ≈ 1"-type convention for sub-16 mm sensors).
+     */
+    fun calculateOpticalFormat(diagonalMm: Double?): String {
+        if (diagonalMm == null || diagonalMm <= 0.1) return "Unavailable"
+        return if (diagonalMm < 16.0) {
+            val denom = 16.0 / diagonalMm
+            String.format(Locale.US, "~1/%.2f\"", denom)
+        } else {
+            val ratio = diagonalMm / 16.0
+            String.format(Locale.US, "~%.2f\"", ratio)
+        }
+    }
+
+    fun calculateEffectivePixelPitchUm(
+        widthMm: Float,
+        heightMm: Float,
+        widthPx: Int,
+        heightPx: Int
+    ): Double? {
+        if (widthMm <= 0f || heightMm <= 0f || widthPx <= 0 || heightPx <= 0) return null
+        val pitchW = (widthMm.toDouble() * 1000.0) / widthPx.toDouble()
+        val pitchH = (heightMm.toDouble() * 1000.0) / heightPx.toDouble()
+        return (pitchW + pitchH) / 2.0
+    }
+
+    fun isAspectRatioMismatched(
+        widthMm: Float?,
+        heightMm: Float?,
+        widthPx: Int,
+        heightPx: Int
+    ): Boolean {
+        if (widthMm == null || heightMm == null || widthMm <= 0f || heightMm <= 0f || widthPx <= 0 || heightPx <= 0) {
+            return false
+        }
+        val sensorRatio = widthMm.toDouble() / heightMm.toDouble()
+        val arrayRatio = widthPx.toDouble() / heightPx.toDouble()
+        val diff = kotlin.math.abs(sensorRatio - arrayRatio) / sensorRatio
+        return diff > 0.04
+    }
+
+    fun evaluate(
+        widthPx: Int,
+        heightPx: Int,
+        physWidthMm: Float?,
+        physHeightMm: Float?,
+        maxResWidthPx: Int?,
+        maxResHeightPx: Int?,
+        binningX: Int?,
+        binningY: Int?,
+        hasMaxResJpegBiggerThanDefault: Boolean,
+        isLogicalVirtual: Boolean,
+        supportsUltraHighRes: Boolean,
+        isFrontFacing: Boolean,
+        maxRawWidthPx: Int? = null,
+        maxRawHeightPx: Int? = null
+    ): CameraOpticalMetrics {
+        val reportedMp = calculateMegapixels(widthPx, heightPx)
+        val effectiveMaxW = when {
+            maxResWidthPx != null && maxResWidthPx > 0 && maxResHeightPx != null && maxResHeightPx > 0 -> maxResWidthPx
+            maxRawWidthPx != null && maxRawWidthPx > 0 && maxRawHeightPx != null && maxRawHeightPx > 0 -> maxRawWidthPx
+            else -> null
+        }
+        val effectiveMaxH = when {
+            maxResWidthPx != null && maxResWidthPx > 0 && maxResHeightPx != null && maxResHeightPx > 0 -> maxResHeightPx
+            maxRawWidthPx != null && maxRawWidthPx > 0 && maxRawHeightPx != null && maxRawHeightPx > 0 -> maxRawHeightPx
+            else -> null
+        }
+        val unbinnedMp = if (effectiveMaxW != null && effectiveMaxH != null) {
+            calculateMegapixels(effectiveMaxW, effectiveMaxH)
+        } else {
+            null
+        }
+        val diagMm = if (physWidthMm != null && physHeightMm != null) {
+            calculateSensorDiagonalMm(physWidthMm, physHeightMm)
+        } else {
+            null
+        }
+        val opticalFormat = calculateOpticalFormat(diagMm)
+        val pitchUm = if (physWidthMm != null && physHeightMm != null) {
+            calculateEffectivePixelPitchUm(physWidthMm, physHeightMm, widthPx, heightPx)
+        } else {
+            null
+        }
+        val pitchLabel = pitchUm?.let {
+            String.format(Locale.US, "%.2f µm", it)
+        } ?: "Unavailable"
+
+        val defaultArea = if (widthPx > 0 && heightPx > 0) widthPx.toLong() * heightPx.toLong() else 0L
+        val maxResArea = if (effectiveMaxW != null && effectiveMaxH != null) {
+            effectiveMaxW.toLong() * effectiveMaxH.toLong()
+        } else {
+            0L
+        }
+        val maxResLarger = maxResArea > defaultArea && defaultArea > 0L
+
+        val nativePitchUm = if (maxResLarger && physWidthMm != null && physHeightMm != null && effectiveMaxW != null && effectiveMaxH != null) {
+            calculateEffectivePixelPitchUm(physWidthMm, physHeightMm, effectiveMaxW, effectiveMaxH)
+        } else {
+            null
+        }
+        val nativePitchLabel = nativePitchUm?.let {
+            String.format(Locale.US, "%.2f µm", it)
+        } ?: "Unavailable"
+
+        val aspectMismatch = isAspectRatioMismatched(physWidthMm, physHeightMm, widthPx, heightPx)
+
+        // Priority 1: Explicit API 31+ SENSOR_INFO_BINNING_FACTOR
+        val explicitBinning = binningX != null && binningY != null && (binningX > 1 || binningY > 1)
+
+        val binningLabel: String
+        val binningMeasured: Boolean
+        val classification: CameraOutputClassification
+        val note: String?
+
+        when {
+            explicitBinning -> {
+                val factor = binningX * binningY
+                binningLabel = "${binningX}×${binningY} (${factor}-in-1)"
+                binningMeasured = true
+                classification = CameraOutputClassification.BINNED_CONFIRMED
+                note = if (unbinnedMp != null && reportedMp != null) {
+                    String.format(
+                        Locale.US,
+                        "HAL confirms %dx%d binning: %.1f MP unbinned array outputs %.1f MP default frames.",
+                        binningX,
+                        binningY,
+                        unbinnedMp,
+                        reportedMp
+                    )
+                } else {
+                    "HAL reports active ${binningX}×${binningY} (${factor}-in-1) pixel binning via SENSOR_INFO_BINNING_FACTOR."
+                }
+            }
+            maxResLarger -> {
+                val ratio = (maxResArea.toDouble() / defaultArea.toDouble()).roundToInt()
+                val side = sqrt(ratio.toDouble()).roundToInt().coerceAtLeast(1)
+                binningLabel = if (side * side == ratio && ratio > 1) {
+                    "${side}×${side} (${ratio}-in-1, calc.)"
+                } else {
+                    "~${ratio}× area ratio (calc.)"
+                }
+                binningMeasured = false
+                classification = CameraOutputClassification.BINNED_CONFIRMED
+                note = if (unbinnedMp != null && reportedMp != null) {
+                    String.format(
+                        Locale.US,
+                        "HAL exposes a larger %.1f MP max-resolution sensor array vs. the %.1f MP default binned readout.",
+                        unbinnedMp,
+                        reportedMp
+                    )
+                } else {
+                    null
+                }
+            }
+            hasMaxResJpegBiggerThanDefault || supportsUltraHighRes -> {
+                binningLabel = "Ultra-High-Res Capable"
+                binningMeasured = true
+                classification = CameraOutputClassification.BINNED_CONFIRMED
+                note = "Camera2 advertises an ultra-high-resolution stream exceeding the default binned JPEG output."
+            }
+            isLogicalVirtual -> {
+                binningLabel = "Virtual Composite"
+                binningMeasured = false
+                classification = CameraOutputClassification.VIRTUAL_LOGICAL
+                note = "Logical multi-camera ID combining multiple physical sensors; inspect grouped physical sub-IDs for native sensor specs."
+            }
+            reportedMp != null && pitchUm != null && pitchUm >= 1.48 && reportedMp in 10.0..17.5 -> {
+                binningLabel = "Unverified (pitch suggests binning)"
+                binningMeasured = false
+                classification = CameraOutputClassification.BINNED_SUSPECTED
+                note = String.format(
+                    Locale.US,
+                    "Effective pixel pitch (%.2f µm) is large relative to typical ~0.6–0.9 µm native pixels — consistent with default pixel binning (OEM HAL hides max-res array; native MP is not guessed).",
+                    pitchUm
+                )
+            }
+            reportedMp != null && pitchUm != null && pitchUm >= 1.32 && reportedMp in 7.0..9.5 && isFrontFacing -> {
+                binningLabel = "Unverified (pitch suggests binning)"
+                binningMeasured = false
+                classification = CameraOutputClassification.BINNED_SUSPECTED
+                note = String.format(
+                    Locale.US,
+                    "Effective pixel pitch (%.2f µm) on this front sensor is consistent with 4-in-1 Quad Pixel binning (OEM HAL hides max-res array; native MP is not guessed).",
+                    pitchUm
+                )
+            }
+            reportedMp != null && reportedMp >= 20.0 -> {
+                binningLabel = "None reported (full res)"
+                binningMeasured = false
+                classification = CameraOutputClassification.UNBINNED_FULL
+                note = "Reported pixel array is unbinned / high-resolution."
+            }
+            reportedMp != null -> {
+                binningLabel = "None reported"
+                binningMeasured = false
+                classification = CameraOutputClassification.NATIVE_STANDARD
+                note = null
+            }
+            else -> {
+                binningLabel = "Unavailable"
+                binningMeasured = false
+                classification = CameraOutputClassification.UNAVAILABLE
+                note = null
+            }
+        }
+
+        val finalNote = when {
+            aspectMismatch && note != null -> "$note Reported pixel array aspect ratio differs from physical sensor dimensions (>4%), indicating a cropped/processed readout."
+            aspectMismatch -> "Reported pixel array aspect ratio differs from physical sensor dimensions (>4%), indicating a cropped or processed readout."
+            else -> note
+        }
+
+        return CameraOpticalMetrics(
+            reportedMp = reportedMp,
+            sensorDiagonalMm = diagMm,
+            opticalFormatClass = opticalFormat,
+            effectivePixelPitchUm = pitchUm,
+            pixelPitchLabel = pitchLabel,
+            nativePixelPitchUm = nativePitchUm,
+            nativePixelPitchLabel = nativePitchLabel,
+            unbinnedMp = if (maxResLarger) unbinnedMp else null,
+            binningFactorLabel = binningLabel,
+            binningFactorIsMeasured = binningMeasured,
+            aspectRatioMismatch = aspectMismatch,
+            outputClassification = classification,
+            analysisNote = finalNote
+        )
+    }
+}
 
 data class ExtendedDisplayInfo(
     val resolution: String,
@@ -181,7 +481,18 @@ class HardwareCapabilitiesProvider(private val context: Context) {
         val hasOis: Boolean?,
         val minFocusDiopters: Float?,
         val focusInfo: String,
-        val sensorOrientationDeg: Int?
+        val sensorOrientationDeg: Int?,
+        val widthPx: Int,
+        val heightPx: Int,
+        val physWidthMm: Float?,
+        val physHeightMm: Float?,
+        val unbinnedMaxPixelArray: String,
+        val unbinnedActiveArraySize: String,
+        val supportsUltraHighRes: Boolean,
+        val activeArrayMegapixels: String,
+        val maxRawResolution: String,
+        val sensorSignature: String?,
+        val metrics: CameraOpticalMetrics
     )
 
     @Volatile
@@ -238,14 +549,43 @@ class HardwareCapabilitiesProvider(private val context: Context) {
                 }
             }
 
-            // Convert to CameraLensInfo with exact logical/physical status and lens role
+            // Detect duplicate virtual/alias IDs sharing an identical physical sensor signature
+            val canonicalIdBySignature = mutableMapOf<String, String>()
+            val duplicateOfById = mutableMapOf<String, String>()
+            val signatureCandidates = records.values.sortedWith(
+                compareBy(
+                    { if (it.id in parentLogicalByPhysical) 0 else 1 },
+                    { if (it.isLogicalMultiCamera) 1 else 0 },
+                    { if (it.isFromPublicList) 0 else 1 },
+                    { it.id.toIntOrNull() ?: Int.MAX_VALUE },
+                    { it.id }
+                )
+            )
+            for (rec in signatureCandidates) {
+                val sig = rec.sensorSignature ?: continue
+                val canonical = canonicalIdBySignature[sig]
+                if (canonical == null) {
+                    canonicalIdBySignature[sig] = rec.id
+                } else if (canonical != rec.id) {
+                    duplicateOfById[rec.id] = canonical
+                }
+            }
+
+            // Convert to CameraLensInfo with exact logical/virtual vs physical lens classification
             val modules = records.values.map { rec ->
                 val parentId = parentLogicalByPhysical[rec.id]
-                val isPhysicalSub = parentId != null || (!rec.isFromPublicList && !rec.isLogicalMultiCamera)
+                val duplicateOf = duplicateOfById[rec.id]
+                val lensKind = when {
+                    parentId != null -> CameraLensKind.PHYSICAL_SUB
+                    rec.isLogicalMultiCamera -> CameraLensKind.LOGICAL_VIRTUAL
+                    !rec.isFromPublicList -> CameraLensKind.PHYSICAL_AUX
+                    else -> CameraLensKind.PHYSICAL_STANDALONE
+                }
+                val isPhysicalSub = lensKind == CameraLensKind.PHYSICAL_SUB || lensKind == CameraLensKind.PHYSICAL_AUX
                 val isMacroHint = rec.minFocusDiopters != null && rec.minFocusDiopters >= 10f &&
-                    (rec.megapixels.substringBefore(" ").toDoubleOrNull() ?: 99.0) <= 5.5
+                    (rec.metrics.reportedMp ?: 99.0) <= 5.5
                 val lensRole = when {
-                    rec.isLogicalMultiCamera && parentId == null -> "Logical Multi-Camera Array"
+                    lensKind == CameraLensKind.LOGICAL_VIRTUAL -> "Logical Multi-Camera Array"
                     rec.facingInt == CameraCharacteristics.LENS_FACING_FRONT -> "Selfie / Front"
                     rec.facingInt == CameraCharacteristics.LENS_FACING_EXTERNAL -> "External Lens"
                     rec.capabilities.contains("Depth") -> "Depth Sensor"
@@ -254,6 +594,14 @@ class HardwareCapabilitiesProvider(private val context: Context) {
                     rec.equiv35mmVal != null && rec.equiv35mmVal > 45.0 -> "Telephoto"
                     rec.equiv35mmVal != null -> "Wide / Main"
                     else -> if (isPhysicalSub) "Auxiliary Lens" else "Standard"
+                }
+
+                val mergedNote = when {
+                    duplicateOf != null && rec.metrics.analysisNote != null ->
+                        "Shares identical physical sensor & focal signature with ID $duplicateOf (possible virtual alias). ${rec.metrics.analysisNote}"
+                    duplicateOf != null ->
+                        "Shares identical physical sensor & focal signature with ID $duplicateOf (possible virtual alias)."
+                    else -> rec.metrics.analysisNote
                 }
 
                 CameraLensInfo(
@@ -279,7 +627,27 @@ class HardwareCapabilitiesProvider(private val context: Context) {
                     activeArraySize = rec.activeArraySize,
                     hasOis = rec.hasOis,
                     focusInfo = rec.focusInfo,
-                    sensorOrientationDeg = rec.sensorOrientationDeg
+                    sensorOrientationDeg = rec.sensorOrientationDeg,
+                    lensKind = lensKind,
+                    outputClassification = rec.metrics.outputClassification,
+                    reportedMegapixelsVal = rec.metrics.reportedMp,
+                    unbinnedMaxPixelArray = rec.unbinnedMaxPixelArray,
+                    unbinnedMaxMegapixelsVal = rec.metrics.unbinnedMp,
+                    unbinnedActiveArraySize = rec.unbinnedActiveArraySize,
+                    binningFactorLabel = rec.metrics.binningFactorLabel,
+                    binningFactorIsMeasured = rec.metrics.binningFactorIsMeasured,
+                    supportsUltraHighRes = rec.supportsUltraHighRes,
+                    sensorDiagonalMm = rec.metrics.sensorDiagonalMm,
+                    opticalFormatClass = rec.metrics.opticalFormatClass,
+                    effectivePixelPitchUm = rec.metrics.effectivePixelPitchUm,
+                    pixelPitchLabel = rec.metrics.pixelPitchLabel,
+                    sensorAnalysisNote = mergedNote,
+                    activeArrayMegapixels = rec.activeArrayMegapixels,
+                    maxRawResolution = rec.maxRawResolution,
+                    nativePixelPitchUm = rec.metrics.nativePixelPitchUm,
+                    nativePixelPitchLabel = rec.metrics.nativePixelPitchLabel,
+                    aspectRatioMismatch = rec.metrics.aspectRatioMismatch,
+                    duplicateOfCameraId = duplicateOf
                 )
             }
 
@@ -287,14 +655,19 @@ class HardwareCapabilitiesProvider(private val context: Context) {
                 publicCameraIds = publicIds,
                 concurrentCameraSets = concurrentSets,
                 physicalSubIds = modules.filter { it.parentLogicalId != null }.map { it.id },
-                probedAuxiliaryIds = modules.filter { !it.isFromPublicCameraList && it.parentLogicalId == null }.map { it.id }
+                probedAuxiliaryIds = modules.filter { it.lensKind == CameraLensKind.PHYSICAL_AUX }.map { it.id },
+                logicalVirtualIds = modules.filter { it.lensKind == CameraLensKind.LOGICAL_VIRTUAL }.map { it.id },
+                physicalLensIds = modules.filter {
+                    it.lensKind != CameraLensKind.LOGICAL_VIRTUAL && it.duplicateOfCameraId == null
+                }.map { it.id },
+                duplicateAliasIds = modules.filter { it.duplicateOfCameraId != null }.map { it.id }
             )
 
             // Deterministic ordering: Rear (logical then children by focal eq.), Front, External, ID
             modules.sortedWith(
                 compareBy<CameraLensInfo>(
                     { facingSortRank(it.facing) },
-                    { if (it.isLogicalMultiCamera && !it.isPhysicalSubCamera) 0 else 1 },
+                    { if (it.lensKind == CameraLensKind.LOGICAL_VIRTUAL) 0 else 1 },
                     { it.parentLogicalId ?: it.id },
                     { parseNumericEquivFocal(it.equivalentFocalLength35mm) },
                     { it.id.toIntOrNull() ?: Int.MAX_VALUE },
@@ -413,11 +786,18 @@ class HardwareCapabilitiesProvider(private val context: Context) {
                     CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT -> "Depth"
                     CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA -> "Multi-Camera"
                     CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MOTION_TRACKING -> "Motion Tracking"
-                    else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                        cap == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_SYSTEM_CAMERA
-                    ) "System Camera" else null
+                    else -> when {
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                            cap == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_SYSTEM_CAMERA -> "System Camera"
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            cap == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR -> "Ultra-High-Res"
+                        else -> null
+                    }
                 }
             }?.distinct() ?: emptyList()
+
+            val supportsUltraHighRes = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                capsRaw?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR) == true
 
             val physicalIds = try {
                 chars.physicalCameraIds?.toList()?.sortedWith(
@@ -442,6 +822,7 @@ class HardwareCapabilitiesProvider(private val context: Context) {
 
             val activeArrayStr = activeRect?.let { "${it.width()} × ${it.height()}" } ?: "Unavailable"
 
+            var hasMaxResJpegBigger = false
             val maxJpegStr = try {
                 val streamMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                 val bestDefault = streamMap?.getOutputSizes(ImageFormat.JPEG)
@@ -459,8 +840,9 @@ class HardwareCapabilitiesProvider(private val context: Context) {
                 }
                 val defaultArea = bestDefault?.let { it.width.toLong() * it.height.toLong() } ?: 0L
                 val maxResArea = bestMaxRes?.let { it.width.toLong() * it.height.toLong() } ?: 0L
+                hasMaxResJpegBigger = bestMaxRes != null && maxResArea > defaultArea && defaultArea > 0L
                 when {
-                    bestMaxRes != null && maxResArea > defaultArea && bestDefault != null -> {
+                    hasMaxResJpegBigger && bestMaxRes != null && bestDefault != null -> {
                         val defMp = defaultArea / 1_000_000.0
                         val fullMp = maxResArea / 1_000_000.0
                         String.format(
@@ -481,6 +863,108 @@ class HardwareCapabilitiesProvider(private val context: Context) {
             } catch (_: Throwable) {
                 "Unavailable"
             }
+
+            // API 31+ ultra-high-resolution pixel array & binning factor
+            val maxResPixelSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE_MAXIMUM_RESOLUTION)
+                } catch (_: Throwable) {
+                    null
+                }
+            } else {
+                null
+            }
+            val maxResActiveRect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE_MAXIMUM_RESOLUTION)
+                } catch (_: Throwable) {
+                    null
+                }
+            } else {
+                null
+            }
+            val binningFactor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    chars.get(CameraCharacteristics.SENSOR_INFO_BINNING_FACTOR)
+                } catch (_: Throwable) {
+                    null
+                }
+            } else {
+                null
+            }
+            val unbinnedMaxArrayStr = if (maxResPixelSize != null && maxResPixelSize.width > 0 && maxResPixelSize.height > 0) {
+                val mp = CameraOpticalCalculator.calculateMegapixels(maxResPixelSize.width, maxResPixelSize.height) ?: 0.0
+                String.format(Locale.getDefault(), "%.1f MP (%d × %d)", mp, maxResPixelSize.width, maxResPixelSize.height)
+            } else {
+                "Unavailable"
+            }
+            val unbinnedActiveStr = maxResActiveRect?.let { "${it.width()} × ${it.height()}" } ?: "Unavailable"
+
+            val activeArrayMpStr = activeRect?.let {
+                val mp = CameraOpticalCalculator.calculateMegapixels(it.width(), it.height())
+                mp?.let { v -> String.format(Locale.getDefault(), "%.1f MP", v) }
+            } ?: "Unavailable"
+
+            var bestRawW: Int? = null
+            var bestRawH: Int? = null
+            val maxRawStr = try {
+                val streamMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                val defaultRaw = streamMap?.getOutputSizes(ImageFormat.RAW_SENSOR)
+                    ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                val maxResRaw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
+                            ?.getOutputSizes(ImageFormat.RAW_SENSOR)
+                            ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } else {
+                    null
+                }
+                val bestRaw = listOfNotNull(defaultRaw, maxResRaw)
+                    .maxByOrNull { it.width.toLong() * it.height.toLong() }
+                if (bestRaw != null && bestRaw.width > 0 && bestRaw.height > 0) {
+                    bestRawW = bestRaw.width
+                    bestRawH = bestRaw.height
+                    val rawMp = CameraOpticalCalculator.calculateMegapixels(bestRaw.width, bestRaw.height) ?: 0.0
+                    String.format(Locale.getDefault(), "%.1f MP (%d × %d)", rawMp, bestRaw.width, bestRaw.height)
+                } else {
+                    "Unavailable"
+                }
+            } catch (_: Throwable) {
+                "Unavailable"
+            }
+
+            val sensorSignature = if (physSize != null && physSize.width > 0f && physSize.height > 0f && focals != null && focals.isNotEmpty()) {
+                String.format(
+                    Locale.US,
+                    "%d:%.2fx%.2f@%.2f",
+                    facingInt ?: -1,
+                    physSize.width,
+                    physSize.height,
+                    focals[0]
+                )
+            } else {
+                null
+            }
+
+            val metrics = CameraOpticalCalculator.evaluate(
+                widthPx = widthPx,
+                heightPx = heightPx,
+                physWidthMm = physSize?.width,
+                physHeightMm = physSize?.height,
+                maxResWidthPx = maxResPixelSize?.width,
+                maxResHeightPx = maxResPixelSize?.height,
+                binningX = binningFactor?.width,
+                binningY = binningFactor?.height,
+                hasMaxResJpegBiggerThanDefault = hasMaxResJpegBigger,
+                isLogicalVirtual = isLogicalMulti,
+                supportsUltraHighRes = supportsUltraHighRes,
+                isFrontFacing = facingInt == CameraCharacteristics.LENS_FACING_FRONT,
+                maxRawWidthPx = bestRawW,
+                maxRawHeightPx = bestRawH
+            )
 
             val hasOis = try {
                 val oisModes = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
@@ -533,7 +1017,18 @@ class HardwareCapabilitiesProvider(private val context: Context) {
                 hasOis = hasOis,
                 minFocusDiopters = minFocusDiopters,
                 focusInfo = focusInfo,
-                sensorOrientationDeg = orientationDeg
+                sensorOrientationDeg = orientationDeg,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                physWidthMm = physSize?.width,
+                physHeightMm = physSize?.height,
+                unbinnedMaxPixelArray = unbinnedMaxArrayStr,
+                unbinnedActiveArraySize = unbinnedActiveStr,
+                supportsUltraHighRes = supportsUltraHighRes,
+                activeArrayMegapixels = activeArrayMpStr,
+                maxRawResolution = maxRawStr,
+                sensorSignature = sensorSignature,
+                metrics = metrics
             )
         } catch (_: Throwable) {
             null
