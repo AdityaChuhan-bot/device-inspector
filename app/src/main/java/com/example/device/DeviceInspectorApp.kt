@@ -47,6 +47,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.LiquidGlassVariant
+import com.example.ui.components.rememberLiquidGlassTokens
 import com.example.ui.screens.BatteryScreen
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HardwareScreen
@@ -200,26 +204,25 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-    ) {
-        val useRail = maxWidth >= 600.dp
+    val navGlassTokens = rememberLiquidGlassTokens(LiquidGlassVariant.NAVIGATION)
 
-        if (useRail) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
-                if (activeSub == null) {
-                    NavigationRail(
-                        containerColor = colors.surfacePrimary,
-                        contentColor = colors.textPrimary,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
+    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 600.dp
+
+            if (useRail) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                ) {
+                    if (activeSub == null) {
+                        NavigationRail(
+                            containerColor = colors.surfacePrimary.copy(alpha = if (colors.isDark) 0.86f else 0.92f),
+                            contentColor = colors.textPrimary,
+                            modifier = Modifier.fillMaxHeight()
+                        ) {
                         PrimaryDestination.entries.forEach { dest ->
                             val selected = activeTab == dest
                             NavigationRailItem(
@@ -271,13 +274,20 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
             }
         } else {
             Scaffold(
-                containerColor = colors.background,
+                containerColor = Color.Transparent,
                 bottomBar = {
                     if (activeSub == null) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider(thickness = 1.dp, color = colors.border)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(navGlassTokens.fillBrush)
+                        ) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = if (colors.isDark) Color.White.copy(alpha = 0.12f) else colors.border
+                            )
                             NavigationBar(
-                                containerColor = colors.surfacePrimary,
+                                containerColor = Color.Transparent,
                                 tonalElevation = 0.dp
                             ) {
                                 PrimaryDestination.entries.forEach { dest ->
@@ -321,6 +331,7 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
                         .let { if (activeSub != null) it.navigationBarsPadding() else it }
                 ) {
                     navContent()
+                }
                 }
             }
         }

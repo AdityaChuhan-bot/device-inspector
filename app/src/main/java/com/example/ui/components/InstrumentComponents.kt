@@ -99,27 +99,38 @@ enum class TelemetryStatus {
 fun PrecisionCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
+    glass: Boolean = true,
+    glassAccent: Color? = null,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = InspectorTheme.colors
-    val bgColor = if (elevated) colors.surfaceElevated else colors.surfacePrimary
     val shape = RoundedCornerShape(16.dp)
     val elevation = if (elevated) 4.dp else 1.dp
+    val glassTokens = rememberLiquidGlassTokens(
+        variant = if (elevated) LiquidGlassVariant.ELEVATED else LiquidGlassVariant.STANDARD,
+        accentHighlight = glassAccent
+    )
+    val surfaceColor = if (glass) Color.Transparent else {
+        if (elevated) colors.surfaceElevated else colors.surfacePrimary
+    }
+    val border = if (glass) glassTokens.borderStroke else BorderStroke(1.dp, colors.border)
 
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            color = bgColor,
-            tonalElevation = elevation,
-            shadowElevation = elevation,
-            border = BorderStroke(1.dp, colors.border)
+            color = surfaceColor,
+            tonalElevation = if (glass) 0.dp else elevation,
+            shadowElevation = if (colors.isDark && glass) 0.dp else elevation,
+            border = border
         ) {
             Column(
-                modifier = Modifier.padding(contentPadding),
+                modifier = Modifier
+                    .let { if (glass) it.liquidGlassFill(shape, glassTokens) else it }
+                    .padding(contentPadding),
                 content = content
             )
         }
@@ -127,13 +138,15 @@ fun PrecisionCard(
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            color = bgColor,
-            tonalElevation = elevation,
-            shadowElevation = elevation,
-            border = BorderStroke(1.dp, colors.border)
+            color = surfaceColor,
+            tonalElevation = if (glass) 0.dp else elevation,
+            shadowElevation = if (colors.isDark && glass) 0.dp else elevation,
+            border = border
         ) {
             Column(
-                modifier = Modifier.padding(contentPadding),
+                modifier = Modifier
+                    .let { if (glass) it.liquidGlassFill(shape, glassTokens) else it }
+                    .padding(contentPadding),
                 content = content
             )
         }

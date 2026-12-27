@@ -1,22 +1,32 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.device.BatteryInfo
@@ -214,9 +224,18 @@ fun BatteryScreen(
                     healthPct >= 75f -> TelemetryStatus.WARNING
                     else -> TelemetryStatus.ERROR
                 }
-                PrecisionCard(modifier = Modifier.testTag("battery_wear_card")) {
+                val animatedHealthFraction by animateFloatAsState(
+                    targetValue = ((healthPct ?: 0f) / 100f).coerceIn(0f, 1f),
+                    animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing),
+                    label = "batteryHealthBar"
+                )
+                PrecisionCard(
+                    elevated = true,
+                    glassAccent = wearColor,
+                    modifier = Modifier.testTag("battery_wear_card")
+                ) {
                     SectionHeader(
-                        title = "Battery Wear & Tear",
+                        title = "Battery Health & Wear Diagnostic",
                         subtitle = batteryInfo.wearSource,
                         trailing = {
                             StatusPill(
@@ -235,12 +254,23 @@ fun BatteryScreen(
                             valueText = healthPct?.let { String.format(Locale.getDefault(), "%.0f%%", it.coerceAtMost(100f)) } ?: "N/A",
                             unitText = if (healthPct != null) "HEALTH" else "OS N/A",
                             label = "CONDITION",
-                            size = 108.dp,
+                            size = 112.dp,
                             strokeWidth = 7.dp,
                             accentColor = wearColor
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
+                            SpecRow(
+                                label = "Health Percentage",
+                                value = healthPct?.let { String.format(Locale.getDefault(), "%.1f%%", it.coerceAtMost(100f)) } ?: "Unavailable",
+                                isUnavailable = healthPct == null,
+                                tag = when {
+                                    healthPct == null -> "Unavailable"
+                                    batteryInfo.wearSource.startsWith("Measured") -> "Measured"
+                                    else -> "Calculated"
+                                },
+                                hapticsEnabled = prefs.hapticsEnabled
+                            )
                             SpecRow(
                                 label = "Estimated Wear",
                                 value = wearPct?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "Unavailable",
@@ -264,11 +294,55 @@ fun BatteryScreen(
                                 label = "Cycle Count",
                                 value = batteryInfo.cycleCount?.let { "$it cycles" } ?: "Unavailable",
                                 isUnavailable = batteryInfo.cycleCount == null,
+                                tag = if (batteryInfo.cycleCount != null) "Measured" else "OS / API 34+ Only",
                                 hapticsEnabled = prefs.hapticsEnabled,
                                 showDivider = false
                             )
                         }
                     }
+
+                    // Health Condition Scale Bar (0% -> 60% -> 80% -> 100%)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colors.surfaceSecondary)
+                    ) {
+                        if (healthPct != null && animatedHealthFraction > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedHealthFraction)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(wearColor.copy(alpha = 0.65f), wearColor)
+                                        )
+                                    )
+                            )
+                        }
+                        // Threshold markers at 60% and 80%
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Spacer(modifier = Modifier.weight(0.60f))
+                            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(colors.border))
+                            Spacer(modifier = Modifier.weight(0.20f))
+                            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(colors.border))
+                            Spacer(modifier = Modifier.weight(0.20f))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("0%", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        Text("60% Wear", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        Text("80% Good", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        Text("100%", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    }
+
                     if (!batteryInfo.wearNote.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(

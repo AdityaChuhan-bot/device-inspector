@@ -39,13 +39,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.example.BuildConfig
 import com.example.device.UserPreferences
+import com.example.ui.components.LiquidGlassVariant
 import com.example.ui.components.PrecisionCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SpecRow
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TelemetryStatus
+import com.example.ui.components.liquidGlassFill
+import com.example.ui.components.rememberLiquidGlassTokens
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.ThemeModePreference
@@ -103,17 +107,27 @@ fun SettingsScreen(
                 ) {
                     ThemeModePreference.entries.forEach { mode ->
                         val selected = prefs.themeMode == mode
+                        val chipShape = RoundedCornerShape(10.dp)
+                        val chipTokens = rememberLiquidGlassTokens(
+                            variant = LiquidGlassVariant.CONTROL,
+                            selected = selected
+                        )
                         Surface(
                             onClick = { onSetThemeMode(mode) },
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("theme_mode_${mode.name.lowercase()}"),
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (selected) colors.accentContainer else colors.surfaceSecondary,
-                            border = BorderStroke(1.dp, if (selected) colors.accent else colors.border)
+                            shape = chipShape,
+                            color = Color.Transparent,
+                            border = chipTokens.borderStroke
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .liquidGlassFill(chipShape, chipTokens)
+                                    .padding(horizontal = 8.dp)
+                            ) {
                                 Text(
                                     text = mode.label,
                                     style = MaterialTheme.typography.labelLarge,
@@ -136,18 +150,26 @@ fun SettingsScreen(
                             rowPresets.forEach { preset ->
                                 val selected = prefs.accentPreset == preset
                                 val swatchColor = if (colors.isDark) preset.darkColor else preset.lightColor
+                                val swatchShape = RoundedCornerShape(10.dp)
+                                val swatchTokens = rememberLiquidGlassTokens(
+                                    variant = LiquidGlassVariant.CONTROL,
+                                    accentHighlight = swatchColor,
+                                    selected = selected
+                                )
                                 Surface(
                                     onClick = { onSetAccentPreset(preset) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
                                         .testTag("accent_${preset.name.lowercase()}"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) colors.surfaceElevated else colors.surfaceSecondary,
-                                    border = BorderStroke(1.dp, if (selected) swatchColor else colors.border)
+                                    shape = swatchShape,
+                                    color = Color.Transparent,
+                                    border = swatchTokens.borderStroke
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .liquidGlassFill(swatchShape, swatchTokens)
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
@@ -166,6 +188,48 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+                Text("Liquid Glass Surface Preview", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val previewShape = RoundedCornerShape(12.dp)
+                    val stdTokens = rememberLiquidGlassTokens(LiquidGlassVariant.STANDARD)
+                    val elevTokens = rememberLiquidGlassTokens(LiquidGlassVariant.ELEVATED)
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = previewShape,
+                        color = Color.Transparent,
+                        border = stdTokens.borderStroke
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .liquidGlassFill(previewShape, stdTokens)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text("Standard Glass", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                            Text("Data & list cards", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = previewShape,
+                        color = Color.Transparent,
+                        border = elevTokens.borderStroke
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .liquidGlassFill(previewShape, elevTokens)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text("Elevated Glass", style = MaterialTheme.typography.labelMedium, color = colors.accent)
+                            Text("Hero & diagnostic", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                         }
                     }
                 }
@@ -292,6 +356,11 @@ fun SettingsScreen(
                 ) {
                     intervalOptions.forEach { (ms, label) ->
                         val selected = prefs.refreshIntervalMs == ms
+                        val chipShape = RoundedCornerShape(10.dp)
+                        val chipTokens = rememberLiquidGlassTokens(
+                            variant = LiquidGlassVariant.CONTROL,
+                            selected = selected
+                        )
                         Surface(
                             onClick = {
                                 lastActiveIntervalMs = ms
@@ -301,11 +370,14 @@ fun SettingsScreen(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("polling_$label"),
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (selected) colors.accentContainer else colors.surfaceSecondary,
-                            border = BorderStroke(1.dp, if (selected) colors.accent else colors.border)
+                            shape = chipShape,
+                            color = Color.Transparent,
+                            border = chipTokens.borderStroke
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.liquidGlassFill(chipShape, chipTokens)
+                            ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
