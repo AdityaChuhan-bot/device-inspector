@@ -101,6 +101,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private val _cameraModules = MutableStateFlow<List<CameraLensInfo>>(emptyList())
     val cameraModules = _cameraModules.asStateFlow()
 
+    private val _cameraSummary = MutableStateFlow(CameraEnumerationSummary())
+    val cameraSummary = _cameraSummary.asStateFlow()
+
     private val _hardwareInfo = MutableStateFlow(modules.getHardwareInfo())
     val hardwareInfo = _hardwareInfo.asStateFlow()
 
@@ -146,6 +149,18 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private val _sensorWaveHistory = MutableStateFlow<List<Float>>(emptyList())
     val sensorWaveHistory = _sensorWaveHistory.asStateFlow()
 
+    private val _sensorMultiAxisHistory = MutableStateFlow<List<List<Float>>>(emptyList())
+    val sensorMultiAxisHistory = _sensorMultiAxisHistory.asStateFlow()
+
+    private val _sensorSampleRateHz = MutableStateFlow(0f)
+    val sensorSampleRateHz = _sensorSampleRateHz.asStateFlow()
+
+    private val _sensorFastMode = MutableStateFlow(true)
+    val sensorFastMode = _sensorFastMode.asStateFlow()
+
+    private var lastSensorEventNs: Long = 0L
+    private var lastSensorUiEmitNs: Long = 0L
+
     // --- Navigation State ---
     private val _activePrimaryTab = MutableStateFlow(PrimaryDestination.OVERVIEW)
     val activePrimaryTab = _activePrimaryTab.asStateFlow()
@@ -171,9 +186,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             val gpu = capabilitiesProvider.getGpuInfo()
             val cams = capabilitiesProvider.getCameraModules()
+            val camSummary = capabilitiesProvider.lastCameraSummary
             val extDisp = capabilitiesProvider.getExtendedDisplayInfo()
             _gpuInfo.value = gpu
             _cameraModules.value = cams
+            _cameraSummary.value = camSummary
             _extendedDisplayInfo.value = extDisp
         }
     }
@@ -381,8 +398,35 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         _isSensorPaused.value = false
         _liveSensorValues.value = emptyList()
         _sensorWaveHistory.value = emptyList()
+        _sensorMultiAxisHistory.value = emptyList()
+        _sensorSampleRateHz.value = 0f
+        lastSensorEventNs = 0L
+        lastSensorUiEmitNs = 0L
 
         registerSensorListener(sensorItem)
+    }
+
+    fun setSensorFastMode(fast: Boolean) {
+        if (_sensorFastMode.value == fast) return
+        _sensorFastMode.value = fast
+        val active = currentActiveSensorObj
+        if (active != null && !_isSensorPaused.value) {
+            val sm = sensorManager
+            val listener = sensorListener
+            if (sm != null && listener != null) {
+                try { sm.unregisterListener(listener) } catch (_: Throwable) {}
+            }
+            sensorListener = null
+            lastSensorEventNs = 0L
+            registerSensorListener(active)
+        }
+    }
+
+    fun clearSensorHistory() {
+        _sensorWaveHistory.value = emptyList()
+        _sensorMultiAxisHistory.value = emptyList()
+        _sensorSampleRateHz.value = 0f
+        lastSensorEventNs = 0L
     }
 
     private fun registerSensorListener(sensorItem: SensorItem) {
@@ -391,17 +435,46 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
                 val rawValues = event?.values ?: return
-                if (!_isSensorPaused.value && rawValues.isNotEmpty()) {
-                    val values = rawValues.toList()
-                    _liveSensorValues.value = values
-                    val primary = values.firstOrNull()?.takeIf { it.isFinite() } ?: return
-                    appendBounded(_sensorWaveHistory, primary, 36)
+                if (_isSensorPaused.value || rawValues.isEmpty()) return
+
+                // Measure real sampling frequency from hardware nanosecond timestamp
+                val ts = event.timestamp
+                if (lastSensorEventNs > 0L && ts > lastSensorEventNs) {
+                    val deltaSec = (ts - lastSensorEventNs) / 1_000_000_000f
+                    if (deltaSec in 0.001f..2f) {
+                        val instHz = 1f / deltaSec
+                        val prev = _sensorSampleRateHz.value
+                        _sensorSampleRateHz.value = if (prev <= 0f) instHz else (prev * 0.78f + instHz * 0.22f)
+                    }
                 }
+                lastSensorEventNs = ts
+
+                // Throttle UI history pushes (~33 Hz max) to keep Compose smooth
+                if (lastSensorUiEmitNs > 0L && (ts - lastSensorUiEmitNs) < 30_000_000L && ts > lastSensorUiEmitNs) {
+                    return
+                }
+                lastSensorUiEmitNs = ts
+
+                val values = rawValues.toList()
+                val finiteFrame = values.take(4).map { if (it.isFinite()) it else 0f }
+                _liveSensorValues.value = values
+
+                val primary = values.firstOrNull()?.takeIf { it.isFinite() }
+                if (primary != null) {
+                    appendBounded(_sensorWaveHistory, primary, 60)
+                }
+
+                val multiList = _sensorMultiAxisHistory.value.toMutableList()
+                multiList.add(finiteFrame)
+                if (multiList.size > 60) multiList.removeAt(0)
+                _sensorMultiAxisHistory.value = multiList
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
+        // SENSOR_DELAY_GAME (~50 Hz) stays strictly under Android 12+ 200 Hz permission limit
+        val delayMode = if (_sensorFastMode.value) SensorManager.SENSOR_DELAY_GAME else SensorManager.SENSOR_DELAY_UI
         val registered = try {
-            sm.registerListener(listener, target, SensorManager.SENSOR_DELAY_UI)
+            sm.registerListener(listener, target, delayMode)
         } catch (_: Throwable) {
             false
         }
@@ -421,6 +494,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             }
             sensorListener = null
         } else {
+            lastSensorEventNs = 0L
             currentActiveSensorObj?.let { registerSensorListener(it) }
         }
     }
@@ -429,6 +503,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         _activeSensorId.value = null
         _isSensorPaused.value = false
         currentActiveSensorObj = null
+        _sensorSampleRateHz.value = 0f
+        lastSensorEventNs = 0L
+        lastSensorUiEmitNs = 0L
         val sm = sensorManager
         val listener = sensorListener
         if (sm != null && listener != null) {

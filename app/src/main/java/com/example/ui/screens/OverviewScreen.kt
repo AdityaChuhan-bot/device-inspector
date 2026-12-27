@@ -282,6 +282,7 @@ fun OverviewScreen(
                         pillLabel = "CALC",
                         pillStatus = TelemetryStatus.CALCULATED,
                         accentColor = colors.accent,
+                        entryDelayMs = 0,
                         onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) },
                         modifier = Modifier
                             .weight(1f)
@@ -296,6 +297,7 @@ fun OverviewScreen(
                         pillLabel = "MEAS",
                         pillStatus = if (ramInfo.isLowMemory) TelemetryStatus.WARNING else TelemetryStatus.MEASURED,
                         accentColor = if (ramInfo.isLowMemory) colors.warning else colors.info,
+                        entryDelayMs = 75,
                         onClick = { onNavigatePrimary(PrimaryDestination.HARDWARE) },
                         modifier = Modifier
                             .weight(1f)
@@ -316,6 +318,7 @@ fun OverviewScreen(
                         pillLabel = if (batteryPct != null) "MEAS" else "N/A",
                         pillStatus = if (batteryPct != null) TelemetryStatus.MEASURED else TelemetryStatus.UNAVAILABLE,
                         accentColor = batteryGaugeColor,
+                        entryDelayMs = 150,
                         onClick = { onNavigateSub(SubDestination.BATTERY) },
                         modifier = Modifier
                             .weight(1f)
@@ -330,6 +333,7 @@ fun OverviewScreen(
                         pillLabel = "MEAS",
                         pillStatus = TelemetryStatus.MEASURED,
                         accentColor = if (storageRatio >= 0.90f) colors.warning else colors.accent,
+                        entryDelayMs = 225,
                         onClick = { onNavigateSub(SubDestination.STORAGE_NETWORK) },
                         modifier = Modifier
                             .weight(1f)
@@ -565,7 +569,8 @@ private fun GaugeTileCard(
     pillStatus: TelemetryStatus,
     accentColor: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    entryDelayMs: Int = 0
 ) {
     val colors = InspectorTheme.colors
     PrecisionCard(
@@ -601,7 +606,8 @@ private fun GaugeTileCard(
                 label = title,
                 size = 112.dp,
                 strokeWidth = 7.dp,
-                accentColor = accentColor
+                accentColor = accentColor,
+                entryDelayMs = entryDelayMs
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.hardware.Sensor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,12 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.device.SensorItem
+import com.example.ui.components.MultiAxisOscilloscope
 import com.example.ui.components.PrecisionCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SpecRow
 import com.example.ui.components.StatusPill
 import com.example.ui.components.SubScreenHeader
-import com.example.ui.components.TelemetrySparkline
 import com.example.ui.components.TelemetryStatus
 import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -45,10 +47,14 @@ fun SensorsScreen(
     activeSensorId: Int?,
     isPaused: Boolean,
     liveValues: List<Float>,
-    waveHistory: List<Float>,
+    multiAxisHistory: List<List<Float>>,
+    sampleRateHz: Float,
+    isFastMode: Boolean,
     hapticsEnabled: Boolean,
     onSelectSensor: (SensorItem) -> Unit,
     onTogglePause: () -> Unit,
+    onSetFastMode: (Boolean) -> Unit,
+    onClearHistory: () -> Unit,
     onStopSensor: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -73,6 +79,15 @@ fun SensorsScreen(
         ) {
             if (activeSensor != null) {
                 item {
+                    val axisLabels = sensorAxisLabels(activeSensor.sensorType)
+                    val unit = sensorUnit(activeSensor.sensorType)
+                    val rateLabel = when {
+                        isPaused -> "PAUSED"
+                        sampleRateHz > 0f -> String.format(Locale.getDefault(), "%.0f HZ", sampleRateHz)
+                        else -> "LIVE"
+                    }
+                    val rateStatus = if (isPaused) TelemetryStatus.WARNING else TelemetryStatus.OPTIMAL
+
                     PrecisionCard(elevated = true) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -81,7 +96,7 @@ fun SensorsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "ACTIVE STREAM",
+                                    text = "MULTI-AXIS OSCILLOSCOPE",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.accent
                                 )
@@ -98,9 +113,10 @@ fun SensorsScreen(
                                     color = colors.textSecondary
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             StatusPill(
-                                label = if (isPaused) "PAUSED" else "LIVE",
-                                status = if (isPaused) TelemetryStatus.WARNING else TelemetryStatus.OPTIMAL
+                                label = rateLabel,
+                                status = rateStatus
                             )
                         }
 
@@ -108,14 +124,19 @@ fun SensorsScreen(
                         val readingStr = if (liveValues.isEmpty()) {
                             "Awaiting SensorEvent..."
                         } else {
-                            liveValues.mapIndexed { idx, v ->
-                                val axis = when (idx) { 0 -> "X"; 1 -> "Y"; 2 -> "Z"; else -> "V$idx" }
-                                String.format(Locale.getDefault(), "%s: %.3f", axis, v)
-                            }.joinToString("   ")
+                            liveValues.take(4).mapIndexed { idx, v ->
+                                val axis = axisLabels.getOrElse(idx) { "V$idx" }
+                                val suffix = if (unit.isNotEmpty()) " $unit" else ""
+                                if (v.isFinite()) {
+                                    String.format(Locale.getDefault(), "%s %.3f%s", axis, v, suffix)
+                                } else {
+                                    "$axis —"
+                                }
+                            }.joinToString("  ·  ")
                         }
                         Text(
                             text = readingStr,
-                            style = MaterialTheme.typography.bodyMedium.copy(
+                            style = MaterialTheme.typography.bodySmall.copy(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.Medium
                             ),
@@ -123,10 +144,42 @@ fun SensorsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        TelemetrySparkline(
-                            samples = waveHistory,
-                            height = 76.dp,
+                        MultiAxisOscilloscope(
+                            samples = multiAxisHistory,
+                            axisLabels = axisLabels,
+                            unit = unit,
+                            height = 168.dp,
                             emptyLabel = if (isPaused) "Stream paused" else "Waiting for sensor samples..."
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RateChip(
+                                label = "UI ~15 Hz",
+                                selected = !isFastMode,
+                                onClick = { onSetFastMode(false) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sensor_rate_ui")
+                            )
+                            RateChip(
+                                label = "GAME ~50 Hz",
+                                selected = isFastMode,
+                                onClick = { onSetFastMode(true) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sensor_rate_game")
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Uses GAME rate (~50 Hz) to stay safely under Android 12+ 200 Hz permission limits. Tap any axis chip to toggle its trace.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -149,6 +202,16 @@ fun SensorsScreen(
                                 Text(if (isPaused) "Resume" else "Pause", style = MaterialTheme.typography.labelLarge)
                             }
                             OutlinedButton(
+                                onClick = onClearHistory,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("sensor_clear_button"),
+                                border = BorderStroke(1.dp, colors.border),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Clear", color = colors.textPrimary)
+                            }
+                            OutlinedButton(
                                 onClick = onStopSensor,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -166,7 +229,7 @@ fun SensorsScreen(
             item {
                 SectionHeader(
                     title = "Detected Sensors",
-                    subtitle = "Select any sensor to inspect live readings and technical bounds"
+                    subtitle = "Select any sensor to launch live multi-axis graphing and technical bounds"
                 )
             }
 
@@ -221,6 +284,14 @@ fun SensorsScreen(
                             value = String.format(Locale.getDefault(), "%.2f / %.4f", sensor.maxRange, sensor.resolution),
                             hapticsEnabled = hapticsEnabled
                         )
+                        if (sensor.minDelayUs > 0) {
+                            val maxHz = (1_000_000.0 / sensor.minDelayUs.toDouble()).toInt()
+                            SpecRow(
+                                label = "Hardware Min Delay",
+                                value = "${sensor.minDelayUs} µs (up to ~$maxHz Hz)",
+                                hapticsEnabled = hapticsEnabled
+                            )
+                        }
                         SpecRow(
                             label = "Mode / Wake-Up",
                             value = "${sensor.reportingMode} · ${if (sensor.isWakeUp) "Wake-up" else "Non-wakeup"}",
@@ -234,4 +305,82 @@ fun SensorsScreen(
             item { Spacer(modifier = Modifier.height(12.dp)) }
         }
     }
+}
+
+@Composable
+private fun RateChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = InspectorTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) colors.accentContainer else colors.surfaceSecondary,
+        border = BorderStroke(1.dp, if (selected) colors.accent else colors.border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                color = if (selected) colors.accent else colors.textSecondary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private fun sensorAxisLabels(sensorType: Int): List<String> = when (sensorType) {
+    Sensor.TYPE_ACCELEROMETER,
+    Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+    Sensor.TYPE_GYROSCOPE,
+    Sensor.TYPE_GYROSCOPE_UNCALIBRATED,
+    Sensor.TYPE_MAGNETIC_FIELD,
+    Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED,
+    Sensor.TYPE_GRAVITY,
+    Sensor.TYPE_LINEAR_ACCELERATION -> listOf("X", "Y", "Z")
+    Sensor.TYPE_ROTATION_VECTOR,
+    Sensor.TYPE_GAME_ROTATION_VECTOR,
+    Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> listOf("X", "Y", "Z", "W")
+    Sensor.TYPE_LIGHT -> listOf("Light")
+    Sensor.TYPE_PROXIMITY -> listOf("Dist")
+    Sensor.TYPE_PRESSURE -> listOf("Press")
+    Sensor.TYPE_AMBIENT_TEMPERATURE -> listOf("Temp")
+    Sensor.TYPE_RELATIVE_HUMIDITY -> listOf("RH")
+    Sensor.TYPE_STEP_COUNTER,
+    Sensor.TYPE_STEP_DETECTOR -> listOf("Steps")
+    @Suppress("DEPRECATION")
+    Sensor.TYPE_ORIENTATION -> listOf("Azim", "Pitch", "Roll")
+    else -> listOf("X", "Y", "Z", "W")
+}
+
+private fun sensorUnit(sensorType: Int): String = when (sensorType) {
+    Sensor.TYPE_ACCELEROMETER,
+    Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+    Sensor.TYPE_GRAVITY,
+    Sensor.TYPE_LINEAR_ACCELERATION -> "m/s²"
+    Sensor.TYPE_GYROSCOPE,
+    Sensor.TYPE_GYROSCOPE_UNCALIBRATED -> "rad/s"
+    Sensor.TYPE_MAGNETIC_FIELD,
+    Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED -> "µT"
+    Sensor.TYPE_LIGHT -> "lx"
+    Sensor.TYPE_PROXIMITY -> "cm"
+    Sensor.TYPE_PRESSURE -> "hPa"
+    Sensor.TYPE_AMBIENT_TEMPERATURE -> "°C"
+    Sensor.TYPE_RELATIVE_HUMIDITY -> "%"
+    @Suppress("DEPRECATION")
+    Sensor.TYPE_ORIENTATION -> "°"
+    else -> ""
 }

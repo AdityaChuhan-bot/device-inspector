@@ -710,6 +710,10 @@ class DeviceModules(private val context: Context) {
     private var lastRxBytes = -1L
     private var lastTxBytes = -1L
     private var lastStatsTime = -1L
+    @Volatile
+    private var trafficStatsAvailable = true
+    private var lastRssiForBars = Int.MIN_VALUE
+    private var cachedBarsForRssi = 0
 
     private fun ensureNetworkCallbackRegistered() {
         if (callbackRegistered) return
@@ -816,6 +820,7 @@ class DeviceModules(private val context: Context) {
                 cachedCaps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
                 cachedLink = parseLinkProperties(if (activeNet != null) cm.getLinkProperties(activeNet) else null)
                 cachedCarrierName = null
+                trafficStatsAvailable = true
             } catch (_: Throwable) {
             }
         }
@@ -876,10 +881,17 @@ class DeviceModules(private val context: Context) {
                     val rssi = info.rssi
                     if (rssi in -120..-1) {
                         wifiRssi = rssi
-                        val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
-                            try { wm.calculateSignalLevel(rssi) } catch (_: Throwable) { ((rssi + 100) / 11).coerceIn(0, 4) }
+                        val bars = if (rssi == lastRssiForBars) {
+                            cachedBarsForRssi
                         } else {
-                            ((rssi + 100) / 11).coerceIn(0, 4)
+                            val computed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+                                try { wm.calculateSignalLevel(rssi) } catch (_: Throwable) { ((rssi + 100) / 11).coerceIn(0, 4) }
+                            } else {
+                                ((rssi + 100) / 11).coerceIn(0, 4)
+                            }
+                            lastRssiForBars = rssi
+                            cachedBarsForRssi = computed
+                            computed
                         }
                         wifiBars = bars
                         wifiPct = ((rssi + 100) * 2).coerceIn(0, 100)
@@ -910,23 +922,37 @@ class DeviceModules(private val context: Context) {
         }
 
         val currentTime = SystemClock.elapsedRealtime()
-        val currentRx = TrafficStats.getTotalRxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0L else it }
-        val currentTx = TrafficStats.getTotalTxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0L else it }
-
+        var currentRx = 0L
+        var currentTx = 0L
         var dlSpeed = 0f
         var ulSpeed = 0f
-        if (lastRxBytes >= 0 && lastTxBytes >= 0 && lastStatsTime > 0) {
-            val timeDiffSec = (currentTime - lastStatsTime) / 1000f
-            if (timeDiffSec > 0.3f) {
-                val rxDiff = (currentRx - lastRxBytes).coerceAtLeast(0)
-                val txDiff = (currentTx - lastTxBytes).coerceAtLeast(0)
-                dlSpeed = (rxDiff / timeDiffSec) / 1024f
-                ulSpeed = (txDiff / timeDiffSec) / 1024f
+
+        if (trafficStatsAvailable) {
+            try {
+                val rawRx = TrafficStats.getTotalRxBytes()
+                val rawTx = TrafficStats.getTotalTxBytes()
+                if (rawRx == TrafficStats.UNSUPPORTED.toLong() || rawTx == TrafficStats.UNSUPPORTED.toLong()) {
+                    trafficStatsAvailable = false
+                } else {
+                    currentRx = rawRx.coerceAtLeast(0L)
+                    currentTx = rawTx.coerceAtLeast(0L)
+                    if (lastRxBytes >= 0 && lastTxBytes >= 0 && lastStatsTime > 0) {
+                        val timeDiffSec = (currentTime - lastStatsTime) / 1000f
+                        if (timeDiffSec > 0.3f) {
+                            val rxDiff = (currentRx - lastRxBytes).coerceAtLeast(0)
+                            val txDiff = (currentTx - lastTxBytes).coerceAtLeast(0)
+                            dlSpeed = (rxDiff / timeDiffSec) / 1024f
+                            ulSpeed = (txDiff / timeDiffSec) / 1024f
+                        }
+                    }
+                    lastRxBytes = currentRx
+                    lastTxBytes = currentTx
+                    lastStatsTime = currentTime
+                }
+            } catch (_: Throwable) {
+                trafficStatsAvailable = false
             }
         }
-        lastRxBytes = currentRx
-        lastTxBytes = currentTx
-        lastStatsTime = currentTime
 
         return NetworkInfo(
             wifiStatus = wifiStatus,

@@ -1,8 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -53,9 +58,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,8 +79,10 @@ import com.example.ui.theme.InspectorTheme
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.MonoTabularStyle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -449,8 +458,9 @@ fun ExpandableHardwareSection(
 }
 
 /**
- * Animated 270° precision arc gauge with track, gradient sweep progress,
- * subtle perimeter ticks, and a luminous glow tip dot.
+ * Animated 270° precision arc gauge with smooth power-on entry sweep,
+ * subtle perimeter ticks, gradient progress arc, ambient breathing tip glow,
+ * and a live sonar pulse effect triggered whenever real-time metrics update.
  */
 @Composable
 fun ArcGauge(
@@ -461,15 +471,81 @@ fun ArcGauge(
     unitText: String = "",
     size: Dp = 112.dp,
     strokeWidth: Dp = 7.dp,
-    accentColor: Color = InspectorTheme.colors.accent
+    accentColor: Color = InspectorTheme.colors.accent,
+    entryDelayMs: Int = 0,
+    enableLivePulse: Boolean = true
 ) {
     val colors = InspectorTheme.colors
     val clamped = progress.coerceIn(0f, 1f)
-    val animatedProgress by animateFloatAsState(
-        targetValue = clamped,
-        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-        label = "arcProgress"
+
+    // Smooth entry and live-update state (read inside draw/graphicsLayer phases to avoid recomposition)
+    val progressAnim = remember { Animatable(0f) }
+    val entryAlpha = remember { Animatable(0f) }
+    val entryScale = remember { Animatable(0.90f) }
+    val updatePulse = remember { Animatable(1f) } // 0f = peak pulse, 1f = settled/idle
+
+    var hasEntered by remember { mutableStateOf(false) }
+    var lastProgress by remember { mutableStateOf(clamped) }
+    var lastValueText by remember { mutableStateOf(valueText) }
+
+    LaunchedEffect(Unit) {
+        if (entryDelayMs > 0) delay(entryDelayMs.toLong())
+        launch {
+            entryAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 440, easing = FastOutSlowInEasing)
+            )
+        }
+        launch {
+            entryScale.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    LaunchedEffect(clamped, valueText) {
+        if (!hasEntered) {
+            hasEntered = true
+            lastProgress = clamped
+            lastValueText = valueText
+            if (entryDelayMs > 0) delay(entryDelayMs.toLong())
+            progressAnim.animateTo(
+                targetValue = clamped,
+                animationSpec = tween(durationMillis = 880, easing = FastOutSlowInEasing)
+            )
+        } else {
+            val changed = abs(clamped - lastProgress) > 0.002f || valueText != lastValueText
+            lastProgress = clamped
+            lastValueText = valueText
+            if (changed && enableLivePulse) {
+                launch {
+                    updatePulse.snapTo(0f)
+                    updatePulse.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+            progressAnim.animateTo(
+                targetValue = clamped,
+                animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    // Subtle ambient breathing cycle for live instrumentation feel
+    val breathTransition = rememberInfiniteTransition(label = "arcHeartbeat")
+    val ambientBreath = breathTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "arcAmbientBreath"
     )
+
     val tipHighlight = remember(accentColor, colors.isDark) {
         if (colors.isDark) lerp(accentColor, Color.White, 0.35f) else accentColor
     }
@@ -478,7 +554,16 @@ fun ArcGauge(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = entryAlpha.value }
+        ) {
+            val curProgress = progressAnim.value.coerceIn(0f, 1f)
+            val pulseVal = updatePulse.value.coerceIn(0f, 1f)
+            val pulseActive = if (enableLivePulse) (1f - pulseVal).coerceIn(0f, 1f) else 0f
+            val breath = if (enableLivePulse) ambientBreath.value else 0f
+
             val strokePx = strokeWidth.toPx()
             val inset = strokePx / 2f + 7f
             val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
@@ -488,7 +573,7 @@ fun ArcGauge(
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val arcRadius = arcSize.minDimension / 2f
 
-            // Subtle precision tick marks along outer perimeter
+            // Subtle precision tick marks along outer perimeter with tip shimmer during updates
             val tickOuterR = this.size.minDimension / 2f - 1f
             val tickInnerR = tickOuterR - 3.5f
             val tickCount = 24
@@ -504,15 +589,27 @@ fun ArcGauge(
                     x = center.x + (tickOuterR * cos(rad)).toFloat(),
                     y = center.y + (tickOuterR * sin(rad)).toFloat()
                 )
+                val isActiveTick = frac <= curProgress
+                val tipProximity = if (pulseActive > 0.01f && curProgress > 0.005f) {
+                    (1f - abs(frac - curProgress) / 0.14f).coerceIn(0f, 1f) * pulseActive
+                } else {
+                    0f
+                }
+                val tickColor = when {
+                    tipProximity > 0.05f -> lerp(
+                        if (isActiveTick) accentColor.copy(alpha = 0.72f) else colors.border,
+                        tipHighlight,
+                        tipProximity * 0.85f
+                    )
+                    isActiveTick -> accentColor.copy(alpha = 0.68f + 0.12f * breath)
+                    else -> colors.border
+                }
+                val baseStroke = if (i % 6 == 0) 1.6f else 1f
                 drawLine(
-                    color = if (frac <= animatedProgress) {
-                        accentColor.copy(alpha = 0.72f)
-                    } else {
-                        colors.border
-                    },
+                    color = tickColor,
                     start = p1,
                     end = p2,
-                    strokeWidth = if (i % 6 == 0) 1.6f else 1f
+                    strokeWidth = baseStroke + tipProximity * 0.9f
                 )
             }
 
@@ -528,8 +625,8 @@ fun ArcGauge(
             )
 
             // Gradient progress arc aligned to startAngle = 135°
-            if (animatedProgress > 0.005f) {
-                val progressSweep = sweepTotal * animatedProgress
+            if (curProgress > 0.005f) {
+                val progressSweep = sweepTotal * curProgress
                 val sweepBrush = Brush.sweepGradient(
                     colorStops = arrayOf(
                         0.0f to accentColor.copy(alpha = 0.45f),
@@ -551,27 +648,44 @@ fun ArcGauge(
                     )
                 }
 
-                // Glow tip dot at the leading edge of the progress arc
+                // Leading tip coordinate
                 val tipAngleRad = (startAngle + progressSweep) * (PI / 180.0)
                 val tipCenter = Offset(
                     x = center.x + (arcRadius * cos(tipAngleRad)).toFloat(),
                     y = center.y + (arcRadius * sin(tipAngleRad)).toFloat()
                 )
+
+                // Expanding sonar ring emitted on real-time metric updates
+                if (pulseActive > 0.01f) {
+                    val ringRadius = strokePx * (0.55f + 2.25f * pulseVal)
+                    val ringAlpha = pulseActive * (if (colors.isDark) 0.62f else 0.40f)
+                    drawCircle(
+                        color = accentColor.copy(alpha = ringAlpha),
+                        radius = ringRadius,
+                        center = tipCenter,
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
+
+                // Ambient breathing glow + transient update halo bloom
+                val haloRadius = strokePx * (1.72f + 0.30f * breath + 0.55f * pulseActive)
+                val baseHaloAlpha = if (colors.isDark) 0.46f else 0.22f
+                val haloAlpha = (baseHaloAlpha + 0.12f * breath + 0.28f * pulseActive).coerceIn(0f, 0.90f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accentColor.copy(alpha = if (colors.isDark) 0.55f else 0.28f),
+                            accentColor.copy(alpha = haloAlpha),
                             Color.Transparent
                         ),
                         center = tipCenter,
-                        radius = strokePx * 1.9f
+                        radius = haloRadius
                     ),
-                    radius = strokePx * 1.9f,
+                    radius = haloRadius,
                     center = tipCenter
                 )
                 drawCircle(
                     color = tipHighlight,
-                    radius = strokePx * 0.48f,
+                    radius = strokePx * (0.48f + 0.14f * pulseActive),
                     center = tipCenter
                 )
             }
@@ -579,7 +693,20 @@ fun ArcGauge(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 10.dp)
+            modifier = Modifier
+                .padding(horizontal = 10.dp)
+                .graphicsLayer {
+                    val pulseVal = updatePulse.value.coerceIn(0f, 1f)
+                    val kick = if (enableLivePulse && pulseVal < 0.999f) {
+                        sin((1f - pulseVal) * PI).toFloat().coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val scale = entryScale.value * (1f + 0.045f * kick)
+                    alpha = entryAlpha.value
+                    scaleX = scale
+                    scaleY = scale
+                }
         ) {
             Text(
                 text = valueText,
@@ -715,6 +842,248 @@ fun TelemetrySparkline(
             radius = 3.5.dp.toPx(),
             center = Offset(w, lastY)
         )
+    }
+}
+
+/**
+ * Precision multi-axis real-time oscilloscope graph for multi-channel sensors
+ * (accelerometer, gyroscope, magnetometer, gravity, linear acceleration, rotation vector).
+ * Supports per-axis trace toggling, auto-scaled bounds, zero-axis baseline, and live/min/max stats.
+ */
+@Composable
+fun MultiAxisOscilloscope(
+    samples: List<List<Float>>,
+    axisLabels: List<String>,
+    unit: String,
+    modifier: Modifier = Modifier,
+    height: Dp = 156.dp,
+    emptyLabel: String = "Waiting for sensor samples..."
+) {
+    val colors = InspectorTheme.colors
+    val axisColors = listOf(colors.accent, colors.info, colors.warning, colors.error)
+    val channelCount = (samples.maxOfOrNull { it.size } ?: axisLabels.size).coerceIn(1, 4)
+
+    var visibleAxes by remember(channelCount) {
+        mutableStateOf(List(channelCount) { true })
+    }
+
+    val effectiveVisible = List(channelCount) { idx ->
+        visibleAxes.getOrElse(idx) { true }
+    }
+
+    // Gather finite values strictly from visible channels for crisp auto-scaling
+    val visibleValues = remember(samples, effectiveVisible) {
+        buildList {
+            for (frame in samples) {
+                for (ch in 0 until channelCount) {
+                    if (effectiveVisible[ch]) {
+                        frame.getOrNull(ch)?.takeIf { it.isFinite() }?.let { add(it) }
+                    }
+                }
+            }
+        }
+    }
+
+    val rawMin = visibleValues.minOrNull() ?: -1f
+    val rawMax = visibleValues.maxOrNull() ?: 1f
+    val pad = ((rawMax - rawMin) * 0.12f).coerceAtLeast(0.05f)
+    val minBound = rawMin - pad
+    val maxBound = rawMax + pad
+    val range = (maxBound - minBound).coerceAtLeast(0.001f)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Canvas Oscilloscope Viewport
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceSecondary.copy(alpha = 0.72f))
+        ) {
+            if (samples.size < 2 || visibleValues.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (samples.size >= 2) "Enable at least one axis below" else emptyLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                }
+            } else {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+
+                    // Horizontal grid lines (quartiles)
+                    for (i in 0..4) {
+                        val gy = h * (i / 4f)
+                        drawLine(
+                            color = colors.borderSubtle,
+                            start = Offset(0f, gy),
+                            end = Offset(w, gy),
+                            strokeWidth = 1f
+                        )
+                    }
+
+                    // Highlighted dashed zero-baseline when range spans negative to positive
+                    if (minBound < 0f && maxBound > 0f) {
+                        val zeroNorm = ((0f - minBound) / range).coerceIn(0f, 1f)
+                        val zeroY = h * (1f - zeroNorm)
+                        drawLine(
+                            color = colors.textMuted.copy(alpha = 0.55f),
+                            start = Offset(0f, zeroY),
+                            end = Offset(w, zeroY),
+                            strokeWidth = 1.4f,
+                            pathEffect = dash
+                        )
+                    }
+
+                    // Vertical sweep guides
+                    for (i in 1..3) {
+                        val gx = w * (i / 4f)
+                        drawLine(
+                            color = colors.borderSubtle.copy(alpha = 0.7f),
+                            start = Offset(gx, 0f),
+                            end = Offset(gx, h),
+                            strokeWidth = 1f
+                        )
+                    }
+
+                    val stepX = w / (samples.size - 1).coerceAtLeast(1)
+
+                    // Draw each visible axis trace
+                    for (ch in 0 until channelCount) {
+                        if (!effectiveVisible[ch]) continue
+                        val lineColor = axisColors[ch % axisColors.size]
+                        val path = Path()
+                        var started = false
+                        var lastX = 0f
+                        var lastY = h / 2f
+
+                        samples.forEachIndexed { idx, frame ->
+                            val value = frame.getOrNull(ch)?.takeIf { it.isFinite() } ?: return@forEachIndexed
+                            val x = idx * stepX
+                            val norm = ((value - minBound) / range).coerceIn(0f, 1f)
+                            val y = h * (1f - norm)
+                            if (!started) {
+                                path.moveTo(x, y)
+                                started = true
+                            } else {
+                                path.lineTo(x, y)
+                            }
+                            lastX = x
+                            lastY = y
+                        }
+
+                        if (started) {
+                            drawPath(
+                                path = path,
+                                color = lineColor,
+                                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            drawCircle(
+                                color = lineColor.copy(alpha = 0.28f),
+                                radius = 6.dp.toPx(),
+                                center = Offset(lastX, lastY)
+                            )
+                            drawCircle(
+                                color = lineColor,
+                                radius = 3.dp.toPx(),
+                                center = Offset(lastX, lastY)
+                            )
+                        }
+                    }
+                }
+
+                // Corner scale bounds
+                Text(
+                    text = String.format(Locale.getDefault(), "%.2f %s", maxBound, unit).trim(),
+                    style = MonoTabularStyle.merge(MaterialTheme.typography.labelSmall),
+                    color = colors.textMuted,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = String.format(Locale.getDefault(), "%.2f %s", minBound, unit).trim(),
+                    style = MonoTabularStyle.merge(MaterialTheme.typography.labelSmall),
+                    color = colors.textMuted,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Interactive Axis Toggle Chips (48.dp touch target height)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (ch in 0 until channelCount) {
+                val label = axisLabels.getOrElse(ch) { "V$ch" }
+                val traceColor = axisColors[ch % axisColors.size]
+                val isOn = effectiveVisible[ch]
+                val latestVal = samples.lastOrNull()?.getOrNull(ch)?.takeIf { it.isFinite() }
+
+                Surface(
+                    onClick = {
+                        visibleAxes = effectiveVisible.toMutableList().also { list ->
+                            list[ch] = !list[ch]
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("sensor_axis_toggle_$label"),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isOn) traceColor.copy(alpha = 0.14f) else colors.surfaceSecondary,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isOn) traceColor.copy(alpha = 0.65f) else colors.border
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isOn) traceColor else colors.textMuted)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isOn) traceColor else colors.textMuted,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = latestVal?.let { String.format(Locale.getDefault(), "%.2f", it) } ?: "—",
+                            style = MonoTabularStyle.merge(
+                                MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+                            ),
+                            color = if (isOn) colors.textPrimary else colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

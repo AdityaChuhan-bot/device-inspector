@@ -1,13 +1,18 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.device.CameraEnumerationSummary
 import com.example.device.CameraLensInfo
 import com.example.device.CpuInfo
 import com.example.device.ExtendedDisplayInfo
@@ -40,7 +46,8 @@ fun HardwareScreen(
     storageInfo: StorageInfo,
     cameraModules: List<CameraLensInfo>,
     osDetails: OsDetails,
-    hapticsEnabled: Boolean
+    hapticsEnabled: Boolean,
+    cameraSummary: CameraEnumerationSummary = CameraEnumerationSummary()
 ) {
     val colors = InspectorTheme.colors
 
@@ -256,18 +263,80 @@ fun HardwareScreen(
         item {
             val logicalCount = cameraModules.count { !it.isPhysicalSubCamera }
             val physicalCount = cameraModules.count { it.isPhysicalSubCamera }
-            val cameraSummary = when {
+            val cameraHeaderSummary = when {
                 cameraModules.isEmpty() -> "No modules reported"
                 physicalCount > 0 -> "${cameraModules.size} modules ($logicalCount logical · $physicalCount physical)"
                 else -> "${cameraModules.size} Camera2 modules detected"
             }
             ExpandableHardwareSection(
                 title = "Camera Subsystems",
-                summaryValue = cameraSummary,
+                summaryValue = cameraHeaderSummary,
                 expanded = cameraExpanded,
                 onToggle = { cameraExpanded = !cameraExpanded },
                 testTag = "hw_section_camera"
             ) {
+                // Camera2 Enumeration Summary (exact raw API outputs for transparency)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 10.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surfaceSecondary,
+                    border = BorderStroke(1.dp, colors.borderSubtle)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "CAMERA2 ENUMERATION SUMMARY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.accent
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SpecRow(
+                            label = "Public IDs (cameraIdList)",
+                            value = cameraSummary.publicCameraIds.joinToString(", ").ifBlank { "None" },
+                            hapticsEnabled = hapticsEnabled,
+                            showDivider = cameraSummary.concurrentCameraSets.isNotEmpty() ||
+                                cameraSummary.physicalSubIds.isNotEmpty() ||
+                                cameraSummary.probedAuxiliaryIds.isNotEmpty()
+                        )
+                        if (cameraSummary.concurrentCameraSets.isNotEmpty()) {
+                            SpecRow(
+                                label = "Concurrent Sets (API 30+)",
+                                value = cameraSummary.concurrentCameraSets.joinToString(" · ") { set ->
+                                    "[${set.joinToString(",")}]"
+                                },
+                                hapticsEnabled = hapticsEnabled,
+                                showDivider = cameraSummary.physicalSubIds.isNotEmpty() ||
+                                    cameraSummary.probedAuxiliaryIds.isNotEmpty()
+                            )
+                        }
+                        if (cameraSummary.physicalSubIds.isNotEmpty()) {
+                            SpecRow(
+                                label = "Physical Sub-IDs Found",
+                                value = cameraSummary.physicalSubIds.joinToString(", "),
+                                hapticsEnabled = hapticsEnabled,
+                                showDivider = cameraSummary.probedAuxiliaryIds.isNotEmpty()
+                            )
+                        }
+                        if (cameraSummary.probedAuxiliaryIds.isNotEmpty()) {
+                            SpecRow(
+                                label = "Probed Auxiliary IDs",
+                                value = cameraSummary.probedAuxiliaryIds.joinToString(", "),
+                                hapticsEnabled = hapticsEnabled,
+                                showDivider = false
+                            )
+                        }
+                        if (cameraModules.size <= 2 && cameraSummary.physicalSubIds.isEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Android Camera2 only exposes these IDs to third-party apps on this device. No hidden lens specs are fabricated.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                }
+
                 if (cameraModules.isEmpty()) {
                     Text(
                         text = "No Camera2 characteristics available on this device/environment.",
@@ -304,7 +373,28 @@ fun HardwareScreen(
                                 hapticsEnabled = hapticsEnabled
                             )
                         }
+                        if (cam.zoomRatioRange != "Unavailable") {
+                            SpecRow(
+                                label = "Optical / Zoom Range",
+                                value = cam.zoomRatioRange,
+                                tag = "Measured",
+                                hapticsEnabled = hapticsEnabled
+                            )
+                        }
                         SpecRow("Resolution", "${cam.megapixels} (${cam.pixelArray})", hapticsEnabled = hapticsEnabled)
+                        SpecRow(
+                            label = "Max JPEG Output",
+                            value = cam.maxJpegResolution,
+                            isUnavailable = cam.maxJpegResolution == "Unavailable",
+                            tag = if (cam.maxJpegResolution != "Unavailable") "Measured" else null,
+                            hapticsEnabled = hapticsEnabled
+                        )
+                        SpecRow(
+                            label = "Active Array",
+                            value = cam.activeArraySize,
+                            isUnavailable = cam.activeArraySize == "Unavailable",
+                            hapticsEnabled = hapticsEnabled
+                        )
                         SpecRow("Physical Sensor", cam.physicalSizeMm, isUnavailable = cam.physicalSizeMm == "Unavailable", hapticsEnabled = hapticsEnabled)
                         SpecRow("Aperture / Focal", "${cam.apertures} · ${cam.focalLengthsMm}", hapticsEnabled = hapticsEnabled)
                         SpecRow(
@@ -314,18 +404,41 @@ fun HardwareScreen(
                             tag = if (cam.equivalentFocalLength35mm != "Unavailable") "Calculated" else null,
                             hapticsEnabled = hapticsEnabled
                         )
+                        SpecRow(
+                            label = "Optical Stabilization (OIS)",
+                            value = when (cam.hasOis) {
+                                true -> "Supported"
+                                false -> "None"
+                                null -> "Unavailable"
+                            },
+                            isUnavailable = cam.hasOis == null,
+                            hapticsEnabled = hapticsEnabled
+                        )
+                        SpecRow(
+                            label = "Focus System",
+                            value = cam.focusInfo,
+                            isUnavailable = cam.focusInfo == "Unavailable",
+                            hapticsEnabled = hapticsEnabled
+                        )
+                        SpecRow(
+                            label = "Sensor Orientation",
+                            value = cam.sensorOrientationDeg?.let { "$it°" } ?: "Unavailable",
+                            isUnavailable = cam.sensorOrientationDeg == null,
+                            hapticsEnabled = hapticsEnabled
+                        )
                         SpecRow("Hardware Level", cam.hardwareLevel, hapticsEnabled = hapticsEnabled)
                         SpecRow("Flash Hardware", if (cam.hasFlash) "Present" else "None", hapticsEnabled = hapticsEnabled)
                         SpecRow(
                             label = "Capabilities",
                             value = cam.capabilities.joinToString(", ").ifBlank { "Basic" },
+                            tag = if (cam.isFromPublicCameraList) "cameraIdList" else "Auxiliary Probe",
                             hapticsEnabled = hapticsEnabled,
                             showDivider = idx < cameraModules.lastIndex
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Note: Some manufacturers group rear lenses under one logical Camera2 ID or restrict auxiliary sensors (macro, depth, or telephoto) from third-party apps.",
+                        text = "Note: Many phones group rear lenses under one logical Camera2 ID or restrict auxiliary sensors (macro, depth, telephoto) to the system camera app. Also, 48/50/64/108/200 MP sensors often use pixel binning, so Camera2 reports binned 12/12.5/16 MP dimensions by default unless the HAL exposes a max-resolution stream.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted
                     )

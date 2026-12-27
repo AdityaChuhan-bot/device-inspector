@@ -78,6 +78,7 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
     val displayInfo by viewModel.displayInfo.collectAsStateWithLifecycle()
     val extDisplayInfo by viewModel.extendedDisplayInfo.collectAsStateWithLifecycle()
     val cameraModules by viewModel.cameraModules.collectAsStateWithLifecycle()
+    val cameraSummary by viewModel.cameraSummary.collectAsStateWithLifecycle()
     val sensors by viewModel.sensorList.collectAsStateWithLifecycle()
 
     val cpuHistory by viewModel.cpuLoadHistory.collectAsStateWithLifecycle()
@@ -92,7 +93,9 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
     val activeSensorId by viewModel.activeSensorId.collectAsStateWithLifecycle()
     val isSensorPaused by viewModel.isSensorPaused.collectAsStateWithLifecycle()
     val liveSensorValues by viewModel.liveSensorValues.collectAsStateWithLifecycle()
-    val sensorWaveHistory by viewModel.sensorWaveHistory.collectAsStateWithLifecycle()
+    val sensorMultiAxisHistory by viewModel.sensorMultiAxisHistory.collectAsStateWithLifecycle()
+    val sensorSampleRateHz by viewModel.sensorSampleRateHz.collectAsStateWithLifecycle()
+    val sensorFastMode by viewModel.sensorFastMode.collectAsStateWithLifecycle()
 
     BackHandler(enabled = activeSub != null || activeTab != PrimaryDestination.OVERVIEW) {
         viewModel.navigateBack()
@@ -120,10 +123,14 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
                     activeSensorId = activeSensorId,
                     isPaused = isSensorPaused,
                     liveValues = liveSensorValues,
-                    waveHistory = sensorWaveHistory,
+                    multiAxisHistory = sensorMultiAxisHistory,
+                    sampleRateHz = sensorSampleRateHz,
+                    isFastMode = sensorFastMode,
                     hapticsEnabled = prefs.hapticsEnabled,
                     onSelectSensor = { viewModel.startSensorLogging(it) },
                     onTogglePause = { viewModel.toggleSensorPause() },
+                    onSetFastMode = { viewModel.setSensorFastMode(it) },
+                    onClearHistory = { viewModel.clearSensorHistory() },
                     onStopSensor = { viewModel.stopSensorLogging() },
                     onBack = { viewModel.navigateBack() }
                 )
@@ -142,7 +149,8 @@ fun DeviceInspectorApp(viewModel: DeviceViewModel) {
                     storageInfo = storageInfo,
                     cameraModules = cameraModules,
                     osDetails = osDetails,
-                    hapticsEnabled = prefs.hapticsEnabled
+                    hapticsEnabled = prefs.hapticsEnabled,
+                    cameraSummary = cameraSummary
                 )
                 PrimaryDestination.PERFORMANCE.route -> PerformanceScreen(
                     benchmarkState = benchmarkState,
